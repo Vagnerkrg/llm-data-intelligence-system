@@ -11,6 +11,7 @@ from src.api.auth import (
     require_execute_scope,
     verify_api_key,
 )
+from src.api.rate_limit import check_rate_limit
 from src.api.dependencies import (
     get_cognitive_state_service,
     get_execution_service,
@@ -95,6 +96,9 @@ def ask_question(
         Depends(
             require_execute_scope,
         ),
+        Depends(
+            check_rate_limit,
+        ),
     ],
     responses={
         400: {
@@ -144,6 +148,9 @@ def execute(
     dependencies=[
         Depends(
             verify_api_key,
+        ),
+        Depends(
+            check_rate_limit,
         ),
     ],
     responses={
@@ -205,6 +212,9 @@ def get_execution(
     dependencies=[
         Depends(
             verify_api_key,
+        ),
+        Depends(
+            check_rate_limit,
         ),
     ],
     responses={
@@ -272,6 +282,9 @@ def get_execution_trace(
         Depends(
             verify_api_key,
         ),
+        Depends(
+            check_rate_limit,
+        ),
     ],
     responses={
         404: {
@@ -338,6 +351,9 @@ def get_cognitive_state(
         Depends(
             verify_api_key,
         ),
+        Depends(
+            check_rate_limit,
+        ),
     ],
     responses={
         404: {
@@ -398,6 +414,9 @@ def get_execution_memory(
     dependencies=[
         Depends(
             verify_api_key,
+        ),
+        Depends(
+            check_rate_limit,
         ),
     ],
     responses={
@@ -465,6 +484,9 @@ def get_execution_knowledge(
         Depends(
             verify_api_key,
         ),
+        Depends(
+            check_rate_limit,
+        ),
     ],
     responses={
         404: {
@@ -525,6 +547,9 @@ def get_execution_learning(
     dependencies=[
         Depends(
             verify_api_key,
+        ),
+        Depends(
+            check_rate_limit,
         ),
     ],
     responses={

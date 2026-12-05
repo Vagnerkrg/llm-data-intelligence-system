@@ -1,0 +1,103 @@
+"""Per-key fixed-window rate limiting for the V1 API.
+
+V1.30 — Security & Governance (ADR-018-004, issue #175).
+
+A single-instance, in-memory limiter: each resolved API key gets its own
+fixed 60-second window of ``LLM_API_KEY_RATE_LIMIT_PER_MINUTE`` requests
+(default 60). The limiter runs as a route dependency *after*
+authentication (it depends on ``verify_api_key``), so unauthenticated
+requests never consume quota. When the limit is exceeded it raises 429
+``TOO_MANY_REQUESTS`` with a ``Retry-After`` header.
+
+A distributed limiter (Redis) is out of scope for V1.30 and belongs to
+the V1.32 cloud track.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import threading
+import time
+
+from fastapi import Depends, HTTPException, status
+
+from src.api.auth import ApiKey, verify_api_key
+
+
+RATE_LIMIT_ENV_VAR = "LLM_API_KEY_RATE_LIMIT_PER_MINUTE"
+DEFAULT_RATE_LIMIT_PER_MINUTE = 60
+WINDOW_SECONDS = 60
+
+
+_lock = threading.Lock()
+_counters: dict[str, tuple[int, int]] = {}
+
+
+def _limit_per_minute() -> int:
+    """Read the configured limit; fall back to the default when invalid."""
+    try:
+        limit = int(
+            os.environ.get(
+                RATE_LIMIT_ENV_VAR,
+                "",
+            )
+            or DEFAULT_RATE_LIMIT_PER_MINUTE
+        )
+    except ValueError:
+        return DEFAULT_RATE_LIMIT_PER_MINUTE
+
+    if limit < 1:
+        return DEFAULT_RATE_LIMIT_PER_MINUTE
+
+    return limit
+
+
+def _current_window() -> int:
+    """Fixed 60-second window, aligned to the wall clock."""
+    return int(time.time() // WINDOW_SECONDS)
+
+
+def reset_rate_limit_store() -> None:
+    """Clear all counters (used by tests to keep the suite hermetic)."""
+    with _lock:
+        _counters.clear()
+
+
+def check_rate_limit(
+    api_key: ApiKey = Depends(verify_api_key),
+) -> ApiKey:
+    """Enforce the per-key request limit; raise 429 when exceeded."""
+    limit = _limit_per_minute()
+    window = _current_window()
+
+    with _lock:
+        stored_window, count = _counters.get(
+            api_key.key_id,
+            (window, 0),
+        )
+
+        if stored_window != window:
+            stored_window, count = window, 0
+
+        if count >= limit:
+            reset_in = (stored_window + 1) * WINDOW_SECONDS - time.time()
+            retry_after = max(
+                1,
+                math.ceil(reset_in),
+            )
+
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={
+                    "error": "TOO_MANY_REQUESTS",
+                    "message": "Rate limit exceeded. Try again later.",
+                },
+                headers={
+                    "Retry-After": str(retry_after),
+                },
+            )
+
+        _counters[api_key.key_id] = (stored_window, count + 1)
+
+    return api_key

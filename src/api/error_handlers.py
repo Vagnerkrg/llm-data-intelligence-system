@@ -67,6 +67,7 @@ def _response(
     execution_id: str | None = None,
     correlation_id: str | None = None,
     details: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     """Build the canonical public error response."""
     payload = APIErrorResponse(
@@ -88,6 +89,7 @@ def _response(
         content=payload.model_dump(
             mode="json",
         ),
+        headers=headers,
     )
 
 
@@ -154,6 +156,7 @@ async def http_exception_handler(
         404: "RESOURCE_NOT_FOUND",
         409: "RESOURCE_CONFLICT",
         422: "VALIDATION_ERROR",
+        429: "TOO_MANY_REQUESTS",
         500: "INTERNAL_ERROR",
         502: "UPSTREAM_ERROR",
         503: "SERVICE_UNAVAILABLE",
@@ -167,6 +170,7 @@ async def http_exception_handler(
         404: "not_found",
         409: "conflict",
         422: "validation",
+        429: "rate_limit",
         500: "internal",
         502: "infrastructure",
         503: "infrastructure",
@@ -193,6 +197,11 @@ async def http_exception_handler(
             "internal",
         ),
         message=public_message,
+        # Pass through headers set by the exception (e.g. Retry-After
+        # on 429 from the rate limiter, V1.30 #175).
+        headers=dict(exc.headers)
+        if exc.headers
+        else None,
     )
 
 

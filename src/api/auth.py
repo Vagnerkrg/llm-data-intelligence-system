@@ -41,6 +41,9 @@ class ApiKey:
     """A validated API key and the scope it grants."""
 
     scope: str = "execute"
+    # Identity of the key ("full" or "readonly"); the rate limiter (#175)
+    # buckets per key, not per scope.
+    key_id: str = "full"
 
 
 api_key_header = APIKeyHeader(
@@ -94,6 +97,7 @@ def verify_api_key(
     ):
         return ApiKey(
             scope="execute",
+            key_id="full",
         )
 
     expected_readonly_key = _expected_readonly_api_key()
@@ -104,6 +108,7 @@ def verify_api_key(
     ):
         return ApiKey(
             scope="read",
+            key_id="readonly",
         )
 
     raise HTTPException(
