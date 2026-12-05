@@ -648,6 +648,24 @@ Every response carries `X-Content-Type-Options: nosniff`,
 `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and
 `Cache-Control: no-store`, on success and error responses alike.
 
+## Security audit log
+
+Every security decision emits one structured JSON event on the
+`llm.security_audit` logger (allowed events at INFO, denied at
+WARNING). Filter on it to answer "who tried what, when":
+
+```json
+{"timestamp": "2026-12-05T20:00:00+00:00", "level": "WARNING", "event": "auth.invalid_key", "outcome": "denied", "path": "/api/v1/ask", "method": "POST", "execution_id": null, "correlation_id": null, "key_id": null, "key_present": true}
+```
+
+Event types: `auth.success`, `auth.missing_key`, `auth.invalid_key`,
+`auth.unconfigured`, `authz.insufficient_scope`,
+`rate_limit.exceeded`. Each event carries the endpoint path, the HTTP
+method, the outcome, the execution id from the path when present, and
+the `X-Correlation-Id` header when the client sends one. No event ever
+contains key material — only the key identity (`full` / `readonly`)
+and whether a key was presented.
+
 ## Error format
 
 Every error from the API uses the same canonical envelope (V1.30):
@@ -974,7 +992,8 @@ Planned focus:
 Implementation started: #171 API key authentication (ADR-018-001);
 #173 canonical error handlers registered in the app (ADR-018-002);
 #174 read-only API key scope (ADR-018-003);
-#175 per-key rate limiting and security headers (ADR-018-004).
+#175 per-key rate limiting and security headers (ADR-018-004);
+#172 audit-ready security logging (ADR-018-005).
 Issues #171–#175 track the milestone.
 
 ---
@@ -1439,7 +1458,8 @@ Planned focus:
 Implementation started: #171 API key authentication (ADR-018-001);
 #173 canonical error handlers registered in the app (ADR-018-002);
 #174 read-only API key scope (ADR-018-003);
-#175 per-key rate limiting and security headers (ADR-018-004).
+#175 per-key rate limiting and security headers (ADR-018-004);
+#172 audit-ready security logging (ADR-018-005).
 Issues #171–#175 track the milestone.
 
 ### Future Evolution
