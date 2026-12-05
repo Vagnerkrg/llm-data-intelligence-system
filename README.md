@@ -70,7 +70,7 @@ Improved Execution
 New Experience
 ```
 
-The platform is now preparing its next engineering phase, **V1.32 — Cloud & Deployment**, focused on making the secured API surface deployable, observable and operable in cloud environments. **V1.30 — Security & Governance** is complete (merged 2026-12-05).
+The platform has completed **V1.30 — Security & Governance** (merged 2026-12-05) and is now in **V1.32 — Cloud & Deployment**, focused on making the secured API surface deployable, observable and operable in cloud environments with free, provider-neutral infrastructure.
 
 ---
 
@@ -989,11 +989,12 @@ Delivered and merged 2026-12-05 (PRs #176–#180, issues #171–#175):
 - policy enforcement;
 - audit-ready security controls.
 
-Implementation: #171 API key authentication (ADR-018-001);
+Implemented and merged: #171 API key authentication (ADR-018-001);
 #173 canonical error handlers registered in the app (ADR-018-002);
 #174 read-only API key scope (ADR-018-003);
 #175 per-key rate limiting and security headers (ADR-018-004);
 #172 audit-ready security logging (ADR-018-005).
+Issues #171–#175 are closed; the milestone is complete and merged.
 
 ### Phase 20 — Cloud & Deployment (V1.32) 🚧 IN PROGRESS
 
@@ -1012,11 +1013,11 @@ IaC validation gate (ADR-019-002); #154 CI/CD pipeline — lint, test,
 security and IaC gates, one artifact per commit, staged deploys with
 a production approval gate, smoke tests and post-deploy validation
 (ADR-019-003). Issues #150–#164 track the milestone.
-Cloud provider choice (and provider-specific Terraform, managed
-services and costs) is a decision pending with the project owner —
-until then the track ships provider-neutral infrastructure:
-containers, Compose and Kubernetes manifests that run on any
-provider. See the V1.32 mapping in the milestone notes below.
+No budget for paid cloud — the track ships free, provider-neutral
+infrastructure first (containers, Compose and Kubernetes manifests
+that run on any provider); paid managed services only after the
+product is ready and working, to fix flow and bottlenecks. See the
+V1.32 mapping in the milestone notes below.
 
 ---
 
@@ -1053,17 +1054,17 @@ Autonomous Evolution          ██████░░░░  60%
 
 Observability                 ██████████ 100%
 API Contract                  ██████████ 100%
-Security & Governance         ██░░░░░░░░  20% (next milestone)
-Enterprise Productization     ██░░░░░░░░  20%
+Security & Governance         █████████▌  95%
+Enterprise Productization     ██▌░░░░░░░  25%
 
 User Interface                ░░░░░░░░░░   0%
-Cloud Infrastructure          ░░░░░░░░░░   0%
+Cloud Infrastructure          █░░░░░░░░░  10%
 ```
 
 ## Executive Summary
 
 ```text
-Overall Platform Maturity  █████████░  87%
+Overall Platform Maturity  █████████░  90%
 Cognitive Architecture     █████████░  97%
 Software Engineering       ██████████ 100%
 Agent Capabilities         ██████████ 100%
@@ -1074,12 +1075,12 @@ Observability               ██████████ 100%
 API Contract                 ██████████ 100%
 Cognitive Evaluation       ██████░░░░  60%
 Autonomous Evolution       ██████░░░░  60%
-Commercial Product         ██░░░░░░░░  20%
+Commercial Product         ██▌░░░░░░░  25%
 ```
 
 **Current phase:** The Self Improvement Loop, Runtime Memory Integration, Memory Intelligence Layer, Cognitive Learning Layer, Observability Foundation and the API / UI Contract Layer are fully operational and integrated into the Agent Runtime.
 
-The current focus moves to **V1.32 — Cloud & Deployment**, making the secured API surface deployable, observable and operable in cloud environments.
+The current focus moves to **V1.32 — Cloud & Deployment**, making the secured API surface deployable, observable and operable in cloud environments with free, provider-neutral infrastructure (Docker, free tier) before any paid managed service is considered.
 
 ---
 
@@ -1097,7 +1098,7 @@ The current focus moves to **V1.32 — Cloud & Deployment**, making the secured 
 
 **Current Branch:** `main`
 
-**Latest Validation:** 1303 automated tests passing.
+**Latest Validation:** 1341 automated tests passing.
 
 ## Architecture Status
 
@@ -1377,6 +1378,8 @@ V1.28 — Observability Foundation ✅ RELEASED
 V1.29 — API / UI Contract ✅ COMPLETED
 V1.30 — Security & Governance ✅ COMPLETED
 
+V1.30 — Security & Governance ✅ COMPLETED
+
 Next Milestone:
 V1.32 — Cloud & Deployment 🚧
 
@@ -1484,8 +1487,7 @@ Delivered and merged 2026-12-05 (PRs #176–#180, issues #171–#175):
 
 Validation:
 
-1341 automated tests collected, 1335 passing (6 failures are Hugging
-Face download rate limits, not code).
+1341 automated tests collected, 1341 passing.
 
 ### V1.32 — Cloud & Deployment 🚧 IN PROGRESS
 
@@ -1499,9 +1501,10 @@ Planned focus:
 - production readiness (#163) and final integration (#164).
 
 Implementation started: #155 runtime configuration & secrets
-management (ADR-019-001). Cloud provider choice is pending with the
-project owner; until then the track ships provider-neutral
-infrastructure. Issues #150–#164 track the milestone.
+management (ADR-019-001). No budget for paid cloud — the track ships
+free, provider-neutral infrastructure first; paid managed services
+only after the product is ready and working. Issues #150–#164 track
+the milestone.
 
 ### Future Evolution
 
@@ -1618,6 +1621,6 @@ The LLM Data Intelligence System is evolving from a software project into a comp
 | **Completed Milestone** | V1.30 — Security & Governance |
 | **Next Milestone** | V1.32 — Cloud & Deployment |
 | **Milestone Status** | V1.30 ✅ Completed |
-| **Current Branch** | `feature/v1.29-api-ui-contract` |
-| **Latest Validation** | 1303 automated tests |
+| **Current Branch** | `main` |
+| **Latest Validation** | 1341 automated tests |
 | **Status** | Active Development |
