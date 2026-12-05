@@ -27,8 +27,17 @@ import os
 import secrets
 from dataclasses import dataclass
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import APIKeyHeader
+
+from src.api.security_audit import (
+    EVENT_AUTH_INVALID_KEY,
+    EVENT_AUTH_MISSING_KEY,
+    EVENT_AUTH_SUCCESS,
+    EVENT_AUTH_UNCONFIGURED,
+    EVENT_AUTHZ_INSUFFICIENT_SCOPE,
+    log_security_event,
+)
 
 
 API_KEY_HEADER_NAME = "X-API-Key"
@@ -64,16 +73,25 @@ def _expected_readonly_api_key() -> str | None:
 
 def verify_api_key(
     presented_key: str | None = Depends(api_key_header),
+    request: Request = None,
 ) -> ApiKey:
     """Require a valid API key on protected endpoints.
 
     The full key grants the ``execute`` scope; the read-only key (when
     configured) grants the ``read`` scope. A key matching both grants
-    ``execute``.
+    ``execute``. Every decision emits one audit event (#172); no key
+    material is ever logged.
     """
     expected_key = _expected_api_key()
 
     if expected_key is None:
+        log_security_event(
+            event=EVENT_AUTH_UNCONFIGURED,
+            outcome="denied",
+            request=request,
+            key_present=presented_key is not None,
+        )
+
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
@@ -83,6 +101,13 @@ def verify_api_key(
         )
 
     if presented_key is None:
+        log_security_event(
+            event=EVENT_AUTH_MISSING_KEY,
+            outcome="denied",
+            request=request,
+            key_present=False,
+        )
+
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
@@ -95,6 +120,14 @@ def verify_api_key(
         presented_key,
         expected_key,
     ):
+        log_security_event(
+            event=EVENT_AUTH_SUCCESS,
+            outcome="allowed",
+            request=request,
+            key_id="full",
+            key_present=True,
+        )
+
         return ApiKey(
             scope="execute",
             key_id="full",
@@ -106,10 +139,25 @@ def verify_api_key(
         presented_key,
         expected_readonly_key,
     ):
+        log_security_event(
+            event=EVENT_AUTH_SUCCESS,
+            outcome="allowed",
+            request=request,
+            key_id="readonly",
+            key_present=True,
+        )
+
         return ApiKey(
             scope="read",
             key_id="readonly",
         )
+
+    log_security_event(
+        event=EVENT_AUTH_INVALID_KEY,
+        outcome="denied",
+        request=request,
+        key_present=True,
+    )
 
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
@@ -122,6 +170,7 @@ def verify_api_key(
 
 def require_execute_scope(
     api_key: ApiKey = Depends(verify_api_key),
+    request: Request = None,
 ) -> ApiKey:
     """Require the ``execute`` scope (full-access key).
 
@@ -129,6 +178,14 @@ def require_execute_scope(
     which keys exist or which scope the presented key has.
     """
     if api_key.scope != "execute":
+        log_security_event(
+            event=EVENT_AUTHZ_INSUFFICIENT_SCOPE,
+            outcome="denied",
+            request=request,
+            key_id=api_key.key_id,
+            key_present=True,
+        )
+
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={

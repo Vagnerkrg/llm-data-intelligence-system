@@ -20,9 +20,13 @@ import os
 import threading
 import time
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 
 from src.api.auth import ApiKey, verify_api_key
+from src.api.security_audit import (
+    EVENT_RATE_LIMIT_EXCEEDED,
+    log_security_event,
+)
 
 
 RATE_LIMIT_ENV_VAR = "LLM_API_KEY_RATE_LIMIT_PER_MINUTE"
@@ -66,6 +70,7 @@ def reset_rate_limit_store() -> None:
 
 def check_rate_limit(
     api_key: ApiKey = Depends(verify_api_key),
+    request: Request = None,
 ) -> ApiKey:
     """Enforce the per-key request limit; raise 429 when exceeded."""
     limit = _limit_per_minute()
@@ -85,6 +90,14 @@ def check_rate_limit(
             retry_after = max(
                 1,
                 math.ceil(reset_in),
+            )
+
+            log_security_event(
+                event=EVENT_RATE_LIMIT_EXCEEDED,
+                outcome="denied",
+                request=request,
+                key_id=api_key.key_id,
+                key_present=True,
             )
 
             raise HTTPException(
