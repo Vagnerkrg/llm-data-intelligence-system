@@ -622,20 +622,28 @@ It only needs to know the API Contract described below.
 
 The current API surface, as implemented and validated by the test suite.
 
+All `/api/v1/*` endpoints require authentication with an API key
+(V1.30 — Security & Governance): send the key in the `X-API-Key` header.
+The key is configured through the `LLM_API_KEY` environment variable (see
+`.env.example`). Without a configured key the API answers 503; without a
+key it answers 401; with an invalid key it answers 403.
+
 ## Ask API
 
 ```text
 POST /ask
+POST /api/v1/ask
 ```
 
-Responsible for initiating a cognitive execution.
+Responsible for initiating a cognitive execution. The legacy `POST /ask`
+endpoint is deprecated and stays unprotected by design; new consumers must
+use `POST /api/v1/ask` with an API key.
 
 ## Execution API
 
 ```text
-GET /executions
-GET /executions/{execution_id}
-GET /executions/{execution_id}/trace
+GET /api/v1/executions/{execution_id}
+GET /api/v1/executions/{execution_id}/trace
 ```
 
 An **execution** represents a complete run of the agent, from request to response.
@@ -643,31 +651,31 @@ An **execution** represents a complete run of the agent, from request to respons
 ## Cognitive State API
 
 ```text
-GET /executions/{execution_id}/cognitive-state
+GET /api/v1/executions/{execution_id}/cognitive-state
 ```
 
 ## Memory API
 
 ```text
-GET /executions/{execution_id}/memory
+GET /api/v1/executions/{execution_id}/memory
 ```
 
 ## Knowledge API
 
 ```text
-GET /executions/{execution_id}/knowledge
+GET /api/v1/executions/{execution_id}/knowledge
 ```
 
 ## Learning API
 
 ```text
-GET /executions/{execution_id}/learning
+GET /api/v1/executions/{execution_id}/learning
 ```
 
 ## Evolution API
 
 ```text
-GET /executions/{execution_id}/evolution
+GET /api/v1/executions/{execution_id}/evolution
 ```
 
 ---
@@ -908,7 +916,7 @@ Measurable cognitive intelligence layer: evaluation framework, agent performance
 
 1303 automated tests passing.
 
-### Phase 19 — Security & Governance (V1.30) 🚧 NEXT
+### Phase 19 — Security & Governance (V1.30) 🚧 IN PROGRESS
 
 Planned focus:
 
@@ -917,7 +925,8 @@ Planned focus:
 - policy enforcement;
 - audit-ready security controls.
 
-Implementation not yet started.
+Implementation started: #171 API key authentication (ADR-018-001).
+Issues #171–#175 track the milestone.
 
 ---
 
@@ -996,7 +1005,7 @@ The current focus moves to **V1.30 — Security & Governance**, protecting and g
 
 **Milestone Status:** V1.29 ✅ Completed
 
-**Current Branch:** `feature/v1.29-api-ui-contract`
+**Current Branch:** `main`
 
 **Latest Validation:** 1303 automated tests passing.
 
@@ -1369,7 +1378,7 @@ Validation:
 
 1303 automated tests passing.
 
-### V1.30 — Security & Governance 🚧 NEXT MILESTONE
+### V1.30 — Security & Governance 🚧 IN PROGRESS
 
 Planned focus:
 
@@ -1378,7 +1387,8 @@ Planned focus:
 - policy enforcement;
 - audit-ready security controls.
 
-Implementation not yet completed.
+Implementation started: #171 API key authentication (ADR-018-001).
+Issues #171–#175 track the milestone.
 
 ### Future Evolution
 
