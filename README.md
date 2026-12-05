@@ -628,6 +628,12 @@ The key is configured through the `LLM_API_KEY` environment variable (see
 `.env.example`). Without a configured key the API answers 503; without a
 key it answers 401; with an invalid key it answers 403.
 
+Two scopes exist: the full key (`LLM_API_KEY`) grants the `execute`
+scope and works on every endpoint, while the optional read-only key
+(`LLM_API_KEY_READONLY`) grants the `read` scope — it can read
+executions but `POST /api/v1/ask` answers 403 for it, because triggering
+a new execution consumes compute.
+
 ## Error format
 
 Every error from the API uses the same canonical envelope (V1.30):
@@ -952,7 +958,8 @@ Planned focus:
 - audit-ready security controls.
 
 Implementation started: #171 API key authentication (ADR-018-001);
-#173 canonical error handlers registered in the app (ADR-018-002).
+#173 canonical error handlers registered in the app (ADR-018-002);
+#174 read-only API key scope (ADR-018-003).
 Issues #171–#175 track the milestone.
 
 ---
@@ -1415,7 +1422,8 @@ Planned focus:
 - audit-ready security controls.
 
 Implementation started: #171 API key authentication (ADR-018-001);
-#173 canonical error handlers registered in the app (ADR-018-002).
+#173 canonical error handlers registered in the app (ADR-018-002);
+#174 read-only API key scope (ADR-018-003).
 Issues #171–#175 track the milestone.
 
 ### Future Evolution

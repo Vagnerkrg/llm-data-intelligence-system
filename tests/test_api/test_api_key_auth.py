@@ -1,4 +1,4 @@
-"""Tests for V1.30 API key authentication (issue #171)."""
+"""Tests for V1.30 API key authentication (issue #171) and scopes (#174)."""
 
 import pytest
 from fastapi import FastAPI
@@ -7,6 +7,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.api.auth import (
     API_KEY_ENV_VAR,
+    READONLY_API_KEY_ENV_VAR,
     ApiKey,
     verify_api_key,
 )
@@ -28,6 +29,7 @@ from src.observability.services.execution_trace import (
 
 
 TEST_API_KEY = "test-api-key-171"
+TEST_READONLY_KEY = "test-readonly-key-174"
 
 
 class FakeContext:
@@ -134,6 +136,26 @@ def api_key_configured(
     monkeypatch.setenv(
         API_KEY_ENV_VAR,
         TEST_API_KEY,
+    )
+    # No read-only key: these tests pin the #171 behavior.
+    monkeypatch.delenv(
+        READONLY_API_KEY_ENV_VAR,
+        raising=False,
+    )
+
+
+@pytest.fixture
+def api_keys_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Configure both the full and the read-only test keys."""
+    monkeypatch.setenv(
+        API_KEY_ENV_VAR,
+        TEST_API_KEY,
+    )
+    monkeypatch.setenv(
+        READONLY_API_KEY_ENV_VAR,
+        TEST_READONLY_KEY,
     )
 
 
@@ -394,3 +416,144 @@ def test_verify_api_key_returns_execute_scope(
     )
 
     assert api_key.scope == "execute"
+
+
+def test_readonly_key_allows_read_endpoints(
+    api_keys_configured: None,
+) -> None:
+    """A read-only key must allow read endpoints."""
+    runtime = FakeRuntime()
+
+    runtime.create_execution(
+        "exec-auth-174",
+    )
+
+    client = build_client(
+        runtime,
+    )
+
+    response = client.get(
+        "/api/v1/executions/exec-auth-174",
+        headers={
+            "X-API-Key": TEST_READONLY_KEY,
+        },
+    )
+
+    assert response.status_code == 200
+
+    response = client.get(
+        "/api/v1/executions/exec-auth-174/trace",
+        headers={
+            "X-API-Key": TEST_READONLY_KEY,
+        },
+    )
+
+    assert response.status_code == 200
+
+
+def test_readonly_key_cannot_execute(
+    api_keys_configured: None,
+) -> None:
+    """A read-only key must be denied on POST /api/v1/ask with 403."""
+    client = build_client(
+        FakeRuntime(),
+    )
+
+    response = client.post(
+        "/api/v1/ask",
+        headers={
+            "X-API-Key": TEST_READONLY_KEY,
+        },
+        json={
+            "query": "test query",
+            "context": {},
+            "options": {},
+        },
+    )
+
+    assert response.status_code == 403
+
+    payload = response.json()
+
+    assert payload["error"]["code"] == "FORBIDDEN"
+    assert payload["error"]["category"] == "authorization"
+
+    # The denial must not reveal which keys exist.
+    assert TEST_API_KEY not in response.text
+    assert TEST_READONLY_KEY not in response.text
+
+
+def test_full_key_allows_execution_with_readonly_configured(
+    api_keys_configured: None,
+) -> None:
+    """Configuring a read-only key must not break the full key."""
+    client = build_client(
+        FakeRuntime(),
+    )
+
+    response = client.post(
+        "/api/v1/ask",
+        headers={
+            "X-API-Key": TEST_API_KEY,
+        },
+        json={
+            "query": "test query",
+            "context": {},
+            "options": {},
+        },
+    )
+
+    assert response.status_code == 200
+
+
+def test_readonly_key_unconfigured_returns_403_on_execute(
+    api_key_configured: None,
+) -> None:
+    """Without a read-only key configured, only the full key executes."""
+    client = build_client(
+        FakeRuntime(),
+    )
+
+    response = client.post(
+        "/api/v1/ask",
+        headers={
+            "X-API-Key": TEST_READONLY_KEY,
+        },
+        json={
+            "query": "test query",
+            "context": {},
+            "options": {},
+        },
+    )
+
+    assert response.status_code == 403
+
+    response = client.post(
+        "/api/v1/ask",
+        headers={
+            "X-API-Key": TEST_API_KEY,
+        },
+        json={
+            "query": "test query",
+            "context": {},
+            "options": {},
+        },
+    )
+
+    assert response.status_code == 200
+
+
+def test_verify_api_key_returns_read_scope(
+    api_keys_configured: None,
+) -> None:
+    """The read-only key grants the read scope."""
+    api_key = verify_api_key(
+        TEST_READONLY_KEY,
+    )
+
+    assert isinstance(
+        api_key,
+        ApiKey,
+    )
+
+    assert api_key.scope == "read"
