@@ -74,14 +74,15 @@ def test_execution_api_contract() -> None:
 def _assert_not_found_response(
     response,
 ) -> None:
-    """Validate current API error contract."""
+    """Validate the canonical API error contract (V1.30 #173)."""
 
     assert response.status_code == 404
 
     payload = response.json()
 
-    assert "detail" in payload
-    assert "error" in payload["detail"]
+    assert "detail" not in payload
+    assert payload["error"]["code"] == "RESOURCE_NOT_FOUND"
+    assert payload["error"]["category"] == "not_found"
 
 
 def test_execution_trace_not_found() -> None:

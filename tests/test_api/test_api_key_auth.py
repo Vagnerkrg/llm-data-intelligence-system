@@ -3,12 +3,14 @@
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.api.auth import (
     API_KEY_ENV_VAR,
     ApiKey,
     verify_api_key,
 )
+from src.api.error_handlers import http_exception_handler
 from src.api.dependencies import (
     get_execution_service,
     get_execution_trace_service,
@@ -96,6 +98,13 @@ def build_client(
     """Build an isolated API client with fake services."""
     app = FastAPI()
 
+    # V1.30 (#173): register the canonical error handlers, so the auth
+    # tests assert the same error shape the real app returns.
+    app.add_exception_handler(
+        StarletteHTTPException,
+        http_exception_handler,
+    )
+
     app.include_router(
         router,
     )
@@ -160,7 +169,9 @@ def test_missing_key_returns_401(
 
     payload = response.json()
 
-    assert payload["detail"]["error"] == "AUTHENTICATION_REQUIRED"
+    assert "detail" not in payload
+    assert payload["error"]["code"] == "AUTHENTICATION_REQUIRED"
+    assert payload["error"]["category"] == "authentication"
 
 
 def test_invalid_key_returns_403(
@@ -187,7 +198,9 @@ def test_invalid_key_returns_403(
 
     payload = response.json()
 
-    assert payload["detail"]["error"] == "FORBIDDEN"
+    assert "detail" not in payload
+    assert payload["error"]["code"] == "FORBIDDEN"
+    assert payload["error"]["category"] == "authorization"
 
 
 def test_valid_key_allows_execution(
@@ -285,7 +298,9 @@ def test_unconfigured_key_returns_503(
 
     payload = response.json()
 
-    assert payload["detail"]["error"] == "SERVICE_UNAVAILABLE"
+    assert "detail" not in payload
+    assert payload["error"]["code"] == "SERVICE_UNAVAILABLE"
+    assert payload["error"]["category"] == "infrastructure"
 
 
 def test_error_bodies_never_contain_key_material(
