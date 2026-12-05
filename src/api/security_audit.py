@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from fastapi import Request
 
+from src.config.runtime import FEATURE_AUDIT_LOGGING, load_runtime_config
 from src.logging.structured_logger import StructuredLogger
 
 
@@ -48,7 +49,14 @@ def log_security_event(
     Allowed events go to INFO, denied events to WARNING, so denied
     attempts can be filtered on level. ``request`` is optional: direct
     calls without a request still log, with path/method as null.
+
+    V1.32 (#155): the ``audit_logging`` feature flag disables audit
+    emission entirely when explicitly set to false (default: enabled).
+    Validation forbids disabling it in staging/production.
     """
+    if not load_runtime_config().is_feature_enabled(FEATURE_AUDIT_LOGGING):
+        return
+
     context: dict[str, object] = {
         "outcome": outcome,
         "path": request.url.path if request is not None else None,

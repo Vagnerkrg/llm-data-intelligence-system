@@ -7,7 +7,7 @@
 ![Pytest](https://img.shields.io/badge/Tests-Pytest-0A9EDC?logo=pytest&logoColor=white)
 ![Ruff](https://img.shields.io/badge/Lint-Ruff-D7FF64?logo=ruff&logoColor=black)
 ![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)
-![Milestone](https://img.shields.io/badge/Milestone-V1.29%20Completed-success)
+![Milestone](https://img.shields.io/badge/Milestone-V1.30%20Completed-success)
 
 ---
 
@@ -70,7 +70,7 @@ Improved Execution
 New Experience
 ```
 
-The platform is now preparing its next engineering phase, **V1.30 — Security & Governance**, focused on protecting and governing access to the API surface exposed in V1.29.
+The platform is now preparing its next engineering phase, **V1.32 — Cloud & Deployment**, focused on making the secured API surface deployable, observable and operable in cloud environments. **V1.30 — Security & Governance** is complete (merged 2026-12-05).
 
 ---
 
@@ -980,21 +980,38 @@ Measurable cognitive intelligence layer: evaluation framework, agent performance
 
 1303 automated tests passing.
 
-### Phase 19 — Security & Governance (V1.30) 🚧 IN PROGRESS
+### Phase 19 — Security & Governance (V1.30) ✅ COMPLETED
 
-Planned focus:
+Delivered and merged 2026-12-05 (PRs #176–#180, issues #171–#175):
 
 - authentication and authorization over the API surface;
 - access governance for cognitive endpoints;
 - policy enforcement;
 - audit-ready security controls.
 
-Implementation started: #171 API key authentication (ADR-018-001);
+Implementation: #171 API key authentication (ADR-018-001);
 #173 canonical error handlers registered in the app (ADR-018-002);
 #174 read-only API key scope (ADR-018-003);
 #175 per-key rate limiting and security headers (ADR-018-004);
 #172 audit-ready security logging (ADR-018-005).
-Issues #171–#175 track the milestone.
+
+### Phase 20 — Cloud & Deployment (V1.32) 🚧 IN PROGRESS
+
+Planned focus:
+
+- runtime configuration, secrets and environment management;
+- infrastructure as code (containers, Compose, Kubernetes manifests);
+- CI/CD and progressive delivery;
+- cloud observability, cache/queue, managed data services;
+- autoscaling, disaster recovery, FinOps and production readiness.
+
+Implementation started: #155 runtime configuration & secrets
+management (ADR-019-001). Issues #150–#164 track the milestone.
+Cloud provider choice (and provider-specific Terraform, managed
+services and costs) is a decision pending with the project owner —
+until then the track ships provider-neutral infrastructure:
+containers, Compose and Kubernetes manifests that run on any
+provider. See the V1.32 mapping in the milestone notes below.
 
 ---
 
@@ -1057,7 +1074,7 @@ Commercial Product         ██░░░░░░░░  20%
 
 **Current phase:** The Self Improvement Loop, Runtime Memory Integration, Memory Intelligence Layer, Cognitive Learning Layer, Observability Foundation and the API / UI Contract Layer are fully operational and integrated into the Agent Runtime.
 
-The current focus moves to **V1.30 — Security & Governance**, protecting and governing access to the API surface exposed in V1.29.
+The current focus moves to **V1.32 — Cloud & Deployment**, making the secured API surface deployable, observable and operable in cloud environments.
 
 ---
 
@@ -1067,11 +1084,11 @@ The current focus moves to **V1.30 — Security & Governance**, protecting and g
 
 **Status:** 🟢 Active Development
 
-**Completed Milestone:** V1.29 — API / UI Contract
+**Completed Milestone:** V1.30 — Security & Governance
 
-**Next Milestone:** V1.30 — Security & Governance
+**Next Milestone:** V1.32 — Cloud & Deployment
 
-**Milestone Status:** V1.29 ✅ Completed
+**Milestone Status:** V1.30 ✅ Completed
 
 **Current Branch:** `main`
 
@@ -1353,12 +1370,13 @@ This principle has remained consistent since V1.0.
 V1.27 — Cognitive Learning Integration ✅ RELEASED
 V1.28 — Observability Foundation ✅ RELEASED
 V1.29 — API / UI Contract ✅ COMPLETED
+V1.30 — Security & Governance ✅ COMPLETED
 
 Next Milestone:
-V1.30 — Security & Governance 🚧
+V1.32 — Cloud & Deployment 🚧
 
 Branch:
-feature/v1.29-api-ui-contract
+main
 ```
 
 ```text
@@ -1372,6 +1390,10 @@ API / UI Contract
         ↓
 V1.30
 Security & Governance
+✅ COMPLETED
+        ↓
+V1.32
+Cloud & Deployment
 🚧 NEXT
 ```
 
@@ -1446,21 +1468,35 @@ Validation:
 
 1303 automated tests passing.
 
-### V1.30 — Security & Governance 🚧 IN PROGRESS
+### V1.30 — Security & Governance ✅ COMPLETED
+
+Delivered and merged 2026-12-05 (PRs #176–#180, issues #171–#175):
+
+- authentication and authorization over the API surface (API key, `X-API-Key`);
+- access governance for cognitive endpoints (read-only scope);
+- policy enforcement (per-key rate limiting, security headers);
+- audit-ready security controls (structured audit events).
+
+Validation:
+
+1341 automated tests collected, 1335 passing (6 failures are Hugging
+Face download rate limits, not code).
+
+### V1.32 — Cloud & Deployment 🚧 IN PROGRESS
 
 Planned focus:
 
-- authentication and authorization over the API surface;
-- access governance for cognitive endpoints;
-- policy enforcement;
-- audit-ready security controls.
+- runtime configuration, secrets and environment management (#155);
+- infrastructure as code — containers, Compose, Kubernetes (#153);
+- CI/CD and progressive delivery (#154);
+- cloud observability (#159), cache/queue (#158), managed data (#157);
+- autoscaling (#160), disaster recovery (#152, #161), FinOps (#162);
+- production readiness (#163) and final integration (#164).
 
-Implementation started: #171 API key authentication (ADR-018-001);
-#173 canonical error handlers registered in the app (ADR-018-002);
-#174 read-only API key scope (ADR-018-003);
-#175 per-key rate limiting and security headers (ADR-018-004);
-#172 audit-ready security logging (ADR-018-005).
-Issues #171–#175 track the milestone.
+Implementation started: #155 runtime configuration & secrets
+management (ADR-019-001). Cloud provider choice is pending with the
+project owner; until then the track ships provider-neutral
+infrastructure. Issues #150–#164 track the milestone.
 
 ### Future Evolution
 
@@ -1574,9 +1610,9 @@ The LLM Data Intelligence System is evolving from a software project into a comp
 | **Architecture** | Cognitive Agent Architecture |
 | **Development Model** | Capability Driven Architecture |
 | **Engineering Process** | Cognitive Capability Engineering (CCE) |
-| **Completed Milestone** | V1.29 — API / UI Contract |
-| **Next Milestone** | V1.30 — Security & Governance |
-| **Milestone Status** | V1.29 ✅ Completed |
+| **Completed Milestone** | V1.30 — Security & Governance |
+| **Next Milestone** | V1.32 — Cloud & Deployment |
+| **Milestone Status** | V1.30 ✅ Completed |
 | **Current Branch** | `feature/v1.29-api-ui-contract` |
 | **Latest Validation** | 1303 automated tests |
 | **Status** | Active Development |

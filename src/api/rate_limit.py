@@ -27,6 +27,7 @@ from src.api.security_audit import (
     EVENT_RATE_LIMIT_EXCEEDED,
     log_security_event,
 )
+from src.config.runtime import FEATURE_RATE_LIMITING, load_runtime_config
 
 
 RATE_LIMIT_ENV_VAR = "LLM_API_KEY_RATE_LIMIT_PER_MINUTE"
@@ -72,7 +73,14 @@ def check_rate_limit(
     api_key: ApiKey = Depends(verify_api_key),
     request: Request = None,
 ) -> ApiKey:
-    """Enforce the per-key request limit; raise 429 when exceeded."""
+    """Enforce the per-key request limit; raise 429 when exceeded.
+
+    V1.32 (#155): the ``rate_limiting`` feature flag disables the
+    limiter entirely when explicitly set to false (default: enabled).
+    """
+    if not load_runtime_config().is_feature_enabled(FEATURE_RATE_LIMITING):
+        return api_key
+
     limit = _limit_per_minute()
     window = _current_window()
 
