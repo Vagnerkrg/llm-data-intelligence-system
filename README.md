@@ -7,7 +7,7 @@
 ![Pytest](https://img.shields.io/badge/Tests-Pytest-0A9EDC?logo=pytest&logoColor=white)
 ![Ruff](https://img.shields.io/badge/Lint-Ruff-D7FF64?logo=ruff&logoColor=black)
 ![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)
-![Milestone](https://img.shields.io/badge/Milestone-V1.29%20Completed-success)
+![Milestone](https://img.shields.io/badge/Milestone-V1.30%20Completed-success)
 
 ---
 
@@ -70,7 +70,7 @@ Improved Execution
 New Experience
 ```
 
-The platform is now preparing its next engineering phase, **V1.30 — Security & Governance**, focused on protecting and governing access to the API surface exposed in V1.29.
+The platform has completed **V1.30 — Security & Governance** and is now in **V1.32 — Cloud Infrastructure**, focused on making the platform deployable anywhere with free, provider-neutral infrastructure.
 
 ---
 
@@ -980,21 +980,21 @@ Measurable cognitive intelligence layer: evaluation framework, agent performance
 
 1303 automated tests passing.
 
-### Phase 19 — Security & Governance (V1.30) 🚧 IN PROGRESS
+### Phase 19 — Security & Governance (V1.30) ✅ COMPLETED
 
-Planned focus:
+Delivered:
 
 - authentication and authorization over the API surface;
 - access governance for cognitive endpoints;
 - policy enforcement;
 - audit-ready security controls.
 
-Implementation started: #171 API key authentication (ADR-018-001);
+Implemented and merged: #171 API key authentication (ADR-018-001);
 #173 canonical error handlers registered in the app (ADR-018-002);
 #174 read-only API key scope (ADR-018-003);
 #175 per-key rate limiting and security headers (ADR-018-004);
 #172 audit-ready security logging (ADR-018-005).
-Issues #171–#175 track the milestone.
+Issues #171–#175 are closed; the milestone is complete and merged.
 
 ---
 
@@ -1031,17 +1031,17 @@ Autonomous Evolution          ██████░░░░  60%
 
 Observability                 ██████████ 100%
 API Contract                  ██████████ 100%
-Security & Governance         ██░░░░░░░░  20% (next milestone)
-Enterprise Productization     ██░░░░░░░░  20%
+Security & Governance         █████████▌  95%
+Enterprise Productization     ██▌░░░░░░░  25%
 
 User Interface                ░░░░░░░░░░   0%
-Cloud Infrastructure          ░░░░░░░░░░   0%
+Cloud Infrastructure          █░░░░░░░░░  10%
 ```
 
 ## Executive Summary
 
 ```text
-Overall Platform Maturity  █████████░  87%
+Overall Platform Maturity  █████████░  90%
 Cognitive Architecture     █████████░  97%
 Software Engineering       ██████████ 100%
 Agent Capabilities         ██████████ 100%
@@ -1052,12 +1052,12 @@ Observability               ██████████ 100%
 API Contract                 ██████████ 100%
 Cognitive Evaluation       ██████░░░░  60%
 Autonomous Evolution       ██████░░░░  60%
-Commercial Product         ██░░░░░░░░  20%
+Commercial Product         ██▌░░░░░░░  25%
 ```
 
 **Current phase:** The Self Improvement Loop, Runtime Memory Integration, Memory Intelligence Layer, Cognitive Learning Layer, Observability Foundation and the API / UI Contract Layer are fully operational and integrated into the Agent Runtime.
 
-The current focus moves to **V1.30 — Security & Governance**, protecting and governing access to the API surface exposed in V1.29.
+The current focus moves to **V1.32 — Cloud Infrastructure**, making the platform deployable anywhere with free, provider-neutral infrastructure (Docker, free tier) before any paid managed service is considered.
 
 ---
 
@@ -1067,15 +1067,15 @@ The current focus moves to **V1.30 — Security & Governance**, protecting and g
 
 **Status:** 🟢 Active Development
 
-**Completed Milestone:** V1.29 — API / UI Contract
+**Completed Milestone:** V1.30 — Security & Governance
 
-**Next Milestone:** V1.30 — Security & Governance
+**Next Milestone:** V1.32 — Cloud Infrastructure
 
-**Milestone Status:** V1.29 ✅ Completed
+**Milestone Status:** V1.30 ✅ Completed
 
 **Current Branch:** `main`
 
-**Latest Validation:** 1303 automated tests passing.
+**Latest Validation:** 1341 automated tests passing.
 
 ## Architecture Status
 
@@ -1354,11 +1354,13 @@ V1.27 — Cognitive Learning Integration ✅ RELEASED
 V1.28 — Observability Foundation ✅ RELEASED
 V1.29 — API / UI Contract ✅ COMPLETED
 
+V1.30 — Security & Governance ✅ COMPLETED
+
 Next Milestone:
-V1.30 — Security & Governance 🚧
+V1.32 — Cloud Infrastructure 🚧
 
 Branch:
-feature/v1.29-api-ui-contract
+main
 ```
 
 ```text
@@ -1372,6 +1374,10 @@ API / UI Contract
         ↓
 V1.30
 Security & Governance
+✅ COMPLETED
+        ↓
+V1.32
+Cloud Infrastructure
 🚧 NEXT
 ```
 
@@ -1446,21 +1452,21 @@ Validation:
 
 1303 automated tests passing.
 
-### V1.30 — Security & Governance 🚧 IN PROGRESS
+### V1.30 — Security & Governance ✅ COMPLETED
 
-Planned focus:
+Delivered:
 
 - authentication and authorization over the API surface;
 - access governance for cognitive endpoints;
 - policy enforcement;
 - audit-ready security controls.
 
-Implementation started: #171 API key authentication (ADR-018-001);
+Implemented and merged: #171 API key authentication (ADR-018-001);
 #173 canonical error handlers registered in the app (ADR-018-002);
 #174 read-only API key scope (ADR-018-003);
 #175 per-key rate limiting and security headers (ADR-018-004);
 #172 audit-ready security logging (ADR-018-005).
-Issues #171–#175 track the milestone.
+Issues #171–#175 are closed; the milestone is complete and merged.
 
 ### Future Evolution
 
@@ -1574,9 +1580,9 @@ The LLM Data Intelligence System is evolving from a software project into a comp
 | **Architecture** | Cognitive Agent Architecture |
 | **Development Model** | Capability Driven Architecture |
 | **Engineering Process** | Cognitive Capability Engineering (CCE) |
-| **Completed Milestone** | V1.29 — API / UI Contract |
-| **Next Milestone** | V1.30 — Security & Governance |
-| **Milestone Status** | V1.29 ✅ Completed |
-| **Current Branch** | `feature/v1.29-api-ui-contract` |
-| **Latest Validation** | 1303 automated tests |
+| **Completed Milestone** | V1.30 — Security & Governance |
+| **Next Milestone** | V1.32 — Cloud Infrastructure |
+| **Milestone Status** | V1.30 ✅ Completed |
+| **Current Branch** | `main` |
+| **Latest Validation** | 1341 automated tests |
 | **Status** | Active Development |
