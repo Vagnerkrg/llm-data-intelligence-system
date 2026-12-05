@@ -628,6 +628,32 @@ The key is configured through the `LLM_API_KEY` environment variable (see
 `.env.example`). Without a configured key the API answers 503; without a
 key it answers 401; with an invalid key it answers 403.
 
+## Error format
+
+Every error from the API uses the same canonical envelope (V1.30):
+
+```json
+{
+  "error": {
+    "code": "AUTHENTICATION_REQUIRED",
+    "category": "authentication",
+    "message": "Request could not be processed.",
+    "severity": "error",
+    "execution_id": null,
+    "correlation_id": null,
+    "details": {}
+  }
+}
+```
+
+The `code` is a stable machine-readable value derived from the HTTP
+status: 400 `BAD_REQUEST`, 401 `AUTHENTICATION_REQUIRED`, 403 `FORBIDDEN`,
+404 `RESOURCE_NOT_FOUND`, 409 `RESOURCE_CONFLICT`, 422 `VALIDATION_ERROR`,
+500 `INTERNAL_ERROR`, 502 `UPSTREAM_ERROR`, 503 `SERVICE_UNAVAILABLE`,
+504 `TIMEOUT`. Error bodies never contain sensitive data (keys, tokens,
+passwords) or tracebacks: unexpected failures answer 500 `INTERNAL_ERROR`
+with a fixed safe message.
+
 ## Ask API
 
 ```text
@@ -925,7 +951,8 @@ Planned focus:
 - policy enforcement;
 - audit-ready security controls.
 
-Implementation started: #171 API key authentication (ADR-018-001).
+Implementation started: #171 API key authentication (ADR-018-001);
+#173 canonical error handlers registered in the app (ADR-018-002).
 Issues #171–#175 track the milestone.
 
 ---
@@ -1387,7 +1414,8 @@ Planned focus:
 - policy enforcement;
 - audit-ready security controls.
 
-Implementation started: #171 API key authentication (ADR-018-001).
+Implementation started: #171 API key authentication (ADR-018-001);
+#173 canonical error handlers registered in the app (ADR-018-002).
 Issues #171–#175 track the milestone.
 
 ### Future Evolution
