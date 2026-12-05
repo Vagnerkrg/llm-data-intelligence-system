@@ -1008,8 +1008,10 @@ Planned focus:
 Implementation started: #155 runtime configuration & secrets
 management (ADR-019-001); #153 infrastructure as code — multi-stage
 Dockerfile, Compose, Kubernetes manifests, drift detection and the
-IaC validation gate (ADR-019-002). Issues #150–#164 track the
-milestone.
+IaC validation gate (ADR-019-002); #154 CI/CD pipeline — lint, test,
+security and IaC gates, one artifact per commit, staged deploys with
+a production approval gate, smoke tests and post-deploy validation
+(ADR-019-003). Issues #150–#164 track the milestone.
 Cloud provider choice (and provider-specific Terraform, managed
 services and costs) is a decision pending with the project owner —
 until then the track ships provider-neutral infrastructure:

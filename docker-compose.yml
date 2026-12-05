@@ -22,7 +22,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: llm-data-intelligence-system:latest
+    # The tag is controlled by LLM_IMAGE_TAG (CI sets it to the commit
+    # SHA — issue #154); locally it defaults to :latest.
+    image: ${LLM_IMAGE_TAG:-llm-data-intelligence-system:latest}
     container_name: llm-data-intelligence-api
     env_file:
       - .env

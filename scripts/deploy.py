@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Provider-neutral deploy script.
+
+V1.32 (#154) — deploys one immutable artifact (an image tagged with
+the commit SHA) to one environment, on any Docker host. Used by the
+CI/CD pipeline and by hand.
+
+Steps, in order:
+
+1. Validate the inputs: known environment, artifact tag is a commit
+   SHA, production requires --confirm-production (plus the GitHub
+   environment approval configured in the workflow).
+2. Run the fail-closed config gate (``python -m src.config.runtime
+   --strict``) with the target environment — a misconfigured deploy
+   aborts before anything starts.
+3. Record the promotion (same artifact through the chain
+   development → testing → staging → production; skipping a stage or
+   promoting a different artifact is refused).
+4. Deploy with ``docker compose up -d`` using the artifact tag, wait
+   for GET /health, then run the post-deployment validation.
+5. Emit structured deployment events (see
+   src/deployment/notifications.py).
+
+Persistent environments (a real cluster or account) need a provider
+target — blocked on the provider choice (issue #164). On a
+GitHub-hosted runner the deploy validates the procedure against the
+runner's Docker host; the environment is torn down with the runner,
+which is why the workflow treats these jobs as deploy validation, not
+as a persistent environment.
+
+Usage:
+    python scripts/deploy.py --environment development --image llm-data-intelligence-system:abc1234
+    python scripts/deploy.py --environment production --image ... --confirm-production
+    python scripts/deploy.py --environment staging --image ... --dry-run
+
+Exit code 0 when the deploy and the post-deploy validation pass.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.deployment.notifications import (  # noqa: E402
+    EVENT_DEPLOYMENT_COMPLETED,
+    EVENT_DEPLOYMENT_FAILED,
+    EVENT_DEPLOYMENT_STARTED,
+    EVENT_PROMOTION_RECORDED,
+    emit_deployment_event,
+)
+from src.deployment.post_deploy import MetricSnapshot  # noqa: E402
+from src.deployment.promotion import (  # noqa: E402
+    Artifact,
+    PromotionLog,
+)
+from scripts.post_deploy_validate import (  # noqa: E402
+    collect_snapshot,
+)
+from src.deployment.post_deploy import validate_post_deploy  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_PORT = 8000
+
+
+def _run(command: list[str], env: dict[str, str], dry_run: bool) -> int:
+    print(f"  $ {' '.join(command)}")
+    if dry_run:
+        return 0
+    result = subprocess.run(command, env=env, cwd=REPO_ROOT)
+    return result.returncode
+
+
+def _wait_for_health(base_url: str, timeout_seconds: int = 60) -> bool:
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(
+                f"{base_url}/health", timeout=5
+            ) as response:
+                if response.status == 200:
+                    return True
+        except (urllib.error.URLError, TimeoutError):
+            pass
+        time.sleep(2)
+    return False
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--environment",
+        required=True,
+        choices=["development", "testing", "staging", "production"],
+    )
+    parser.add_argument(
+        "--image",
+        required=True,
+        help="image reference, e.g. llm-data-intelligence-system:<sha>",
+    )
+    parser.add_argument(
+        "--commit-sha",
+        default=os.environ.get("GITHUB_SHA", ""),
+        help="commit SHA the tag must match (default: $GITHUB_SHA)",
+    )
+    parser.add_argument(
+        "--confirm-production",
+        action="store_true",
+        help="required for production deployments",
+    )
+    parser.add_argument(
+        "--compose-file",
+        default="docker-compose.yml",
+        help="Compose file to deploy with",
+    )
+    parser.add_argument(
+        "--record-file",
+        help="promotion log JSON to record this deploy in",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=DEFAULT_PORT,
+        help="local port the API listens on",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the commands without running them",
+    )
+    args = parser.parse_args(argv)
+
+    if ":" not in args.image:
+        parser.error("--image must be an image:tag reference")
+    image_name, tag = args.image.rsplit(":", 1)
+    try:
+        artifact = Artifact(
+            image=image_name, tag=tag, commit_sha=args.commit_sha
+        )
+    except ValueError as exc:
+        print(f"deploy aborted: {exc}")
+        return 1
+
+    if args.commit_sha and not tag.startswith(args.commit_sha[:7]):
+        print(
+            f"deploy aborted: tag {tag!r} does not match commit "
+            f"{args.commit_sha[:7]!r} — the same artifact must be "
+            f"promoted, never a rebuilt one"
+        )
+        return 1
+
+    if args.environment == "production" and not args.confirm_production:
+        print(
+            "deploy aborted: production requires --confirm-production "
+            "(plus the GitHub environment approval in the workflow)"
+        )
+        return 1
+
+    base_url = f"http://localhost:{args.port}"
+    actor = os.environ.get("GITHUB_ACTOR", "local")
+    emit_deployment_event(
+        EVENT_DEPLOYMENT_STARTED,
+        args.environment,
+        tag,
+        {"image": image_name},
+    )
+
+    # 1. Fail-closed config gate for the target environment.
+    env = dict(os.environ)
+    env["ENVIRONMENT"] = args.environment
+    print("running the fail-closed config gate:")
+    gate = subprocess.run(
+        [sys.executable, "-m", "src.config.runtime", "--strict"],
+        env=env,
+        cwd=REPO_ROOT,
+    )
+    if gate.returncode != 0:
+        print("deploy aborted: invalid runtime configuration")
+        emit_deployment_event(
+            EVENT_DEPLOYMENT_FAILED, args.environment, tag,
+            {"reason": "invalid runtime configuration"},
+        )
+        return 1
+
+    # 2. Record the promotion (same artifact through the chain).
+    if args.record_file:
+        log_path = Path(args.record_file)
+        log = (
+            PromotionLog.load(log_path)
+            if log_path.exists()
+            else PromotionLog()
+        )
+        try:
+            promotion = log.promote(artifact, args.environment, actor)
+        except ValueError as exc:
+            print(f"deploy aborted: {exc}")
+            emit_deployment_event(
+                EVENT_DEPLOYMENT_FAILED, args.environment, tag,
+                {"reason": str(exc)},
+            )
+            return 1
+        if not args.dry_run:
+            log.save(log_path)
+        print(f"promotion recorded: {promotion.to_dict()}")
+        emit_deployment_event(
+            EVENT_PROMOTION_RECORDED,
+            args.environment,
+            tag,
+            {"actor": actor},
+        )
+
+    # 3. Deploy with Compose, using the artifact tag.
+    compose_env = dict(env)
+    compose_env["LLM_IMAGE_TAG"] = args.image
+    compose_env["PORT"] = str(args.port)
+    up = _run(
+        [
+            "docker", "compose", "-f", args.compose_file,
+            "up", "-d", "--no-build",
+        ],
+        compose_env,
+        args.dry_run,
+    )
+    if up != 0:
+        print("deploy aborted: docker compose up failed")
+        emit_deployment_event(
+            EVENT_DEPLOYMENT_FAILED, args.environment, tag,
+            {"reason": "docker compose up failed"},
+        )
+        return 1
+
+    # 4. Wait for health, then post-deployment validation.
+    if args.dry_run:
+        print("dry run: skipping health wait and post-deploy validation")
+        emit_deployment_event(
+            EVENT_DEPLOYMENT_COMPLETED, args.environment, tag,
+            {"dry_run": True},
+        )
+        return 0
+
+    print(f"waiting for {base_url}/health ...")
+    if not _wait_for_health(base_url):
+        print("deploy failed: API did not become healthy in time")
+        emit_deployment_event(
+            EVENT_DEPLOYMENT_FAILED, args.environment, tag,
+            {"reason": "health check timed out"},
+        )
+        return 1
+
+    after = collect_snapshot(base_url)
+    report = validate_post_deploy(None, after)
+    for check in report.checks:
+        print(f"  {'PASS' if check.passed else 'FAIL'} {check.name} ({check.detail})")
+    if not report.passed:
+        print("deploy failed: post-deployment validation failed")
+        emit_deployment_event(
+            EVENT_DEPLOYMENT_FAILED, args.environment, tag,
+            {"reason": "post-deployment validation failed"},
+        )
+        return 1
+
+    print(f"deployed {artifact.reference} to {args.environment}")
+    emit_deployment_event(
+        EVENT_DEPLOYMENT_COMPLETED, args.environment, tag,
+        {"image": image_name},
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
