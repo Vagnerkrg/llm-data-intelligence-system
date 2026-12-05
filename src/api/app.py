@@ -13,6 +13,7 @@ from src.api.error_handlers import (
 )
 from src.api.exceptions import APIException
 from src.api.routes import router
+from src.api.security_headers import SecurityHeadersMiddleware
 from src.core.exceptions import ApplicationException
 
 
@@ -20,6 +21,13 @@ app = FastAPI(
     title="LLM Data Intelligence System",
     version="1.29.0",
     description="Cognitive Intelligence API",
+)
+
+
+# V1.30 (#175): security headers on every response, success and error
+# alike. User middleware wraps the exception handlers.
+app.add_middleware(
+    SecurityHeadersMiddleware,
 )
 
 

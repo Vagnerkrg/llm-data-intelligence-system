@@ -634,6 +634,20 @@ scope and works on every endpoint, while the optional read-only key
 executions but `POST /api/v1/ask` answers 403 for it, because triggering
 a new execution consumes compute.
 
+## Rate limiting
+
+Each API key gets its own quota of 60 requests per minute (fixed window,
+in-memory, single instance), configurable through
+`LLM_API_KEY_RATE_LIMIT_PER_MINUTE`. Above the limit the API answers 429
+`TOO_MANY_REQUESTS` with a `Retry-After` header (seconds until the window
+resets). Unauthenticated requests never consume quota.
+
+## Security headers
+
+Every response carries `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and
+`Cache-Control: no-store`, on success and error responses alike.
+
 ## Error format
 
 Every error from the API uses the same canonical envelope (V1.30):
@@ -655,8 +669,8 @@ Every error from the API uses the same canonical envelope (V1.30):
 The `code` is a stable machine-readable value derived from the HTTP
 status: 400 `BAD_REQUEST`, 401 `AUTHENTICATION_REQUIRED`, 403 `FORBIDDEN`,
 404 `RESOURCE_NOT_FOUND`, 409 `RESOURCE_CONFLICT`, 422 `VALIDATION_ERROR`,
-500 `INTERNAL_ERROR`, 502 `UPSTREAM_ERROR`, 503 `SERVICE_UNAVAILABLE`,
-504 `TIMEOUT`. Error bodies never contain sensitive data (keys, tokens,
+429 `TOO_MANY_REQUESTS`, 500 `INTERNAL_ERROR`, 502 `UPSTREAM_ERROR`,
+503 `SERVICE_UNAVAILABLE`, 504 `TIMEOUT`. Error bodies never contain sensitive data (keys, tokens,
 passwords) or tracebacks: unexpected failures answer 500 `INTERNAL_ERROR`
 with a fixed safe message.
 
@@ -959,7 +973,8 @@ Planned focus:
 
 Implementation started: #171 API key authentication (ADR-018-001);
 #173 canonical error handlers registered in the app (ADR-018-002);
-#174 read-only API key scope (ADR-018-003).
+#174 read-only API key scope (ADR-018-003);
+#175 per-key rate limiting and security headers (ADR-018-004).
 Issues #171–#175 track the milestone.
 
 ---
@@ -1423,7 +1438,8 @@ Planned focus:
 
 Implementation started: #171 API key authentication (ADR-018-001);
 #173 canonical error handlers registered in the app (ADR-018-002);
-#174 read-only API key scope (ADR-018-003).
+#174 read-only API key scope (ADR-018-003);
+#175 per-key rate limiting and security headers (ADR-018-004).
 Issues #171–#175 track the milestone.
 
 ### Future Evolution
