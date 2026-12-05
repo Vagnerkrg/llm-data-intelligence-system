@@ -70,7 +70,7 @@ Improved Execution
 New Experience
 ```
 
-The platform has completed **V1.30 — Security & Governance** and is now in **V1.32 — Cloud Infrastructure**, focused on making the platform deployable anywhere with free, provider-neutral infrastructure.
+The platform has completed **V1.30 — Security & Governance** (merged 2026-12-05) and is now in **V1.32 — Cloud & Deployment**, focused on making the secured API surface deployable, observable and operable in cloud environments with free, provider-neutral infrastructure.
 
 ---
 
@@ -982,7 +982,7 @@ Measurable cognitive intelligence layer: evaluation framework, agent performance
 
 ### Phase 19 — Security & Governance (V1.30) ✅ COMPLETED
 
-Delivered:
+Delivered and merged 2026-12-05 (PRs #176–#180, issues #171–#175):
 
 - authentication and authorization over the API surface;
 - access governance for cognitive endpoints;
@@ -995,6 +995,29 @@ Implemented and merged: #171 API key authentication (ADR-018-001);
 #175 per-key rate limiting and security headers (ADR-018-004);
 #172 audit-ready security logging (ADR-018-005).
 Issues #171–#175 are closed; the milestone is complete and merged.
+
+### Phase 20 — Cloud & Deployment (V1.32) 🚧 IN PROGRESS
+
+Planned focus:
+
+- runtime configuration, secrets and environment management;
+- infrastructure as code (containers, Compose, Kubernetes manifests);
+- CI/CD and progressive delivery;
+- cloud observability, cache/queue, managed data services;
+- autoscaling, disaster recovery, FinOps and production readiness.
+
+Implementation started: #155 runtime configuration & secrets
+management (ADR-019-001); #153 infrastructure as code — multi-stage
+Dockerfile, Compose, Kubernetes manifests, drift detection and the
+IaC validation gate (ADR-019-002); #154 CI/CD pipeline — lint, test,
+security and IaC gates, one artifact per commit, staged deploys with
+a production approval gate, smoke tests and post-deploy validation
+(ADR-019-003). Issues #150–#164 track the milestone.
+No budget for paid cloud — the track ships free, provider-neutral
+infrastructure first (containers, Compose and Kubernetes manifests
+that run on any provider); paid managed services only after the
+product is ready and working, to fix flow and bottlenecks. See the
+V1.32 mapping in the milestone notes below.
 
 ---
 
@@ -1057,7 +1080,7 @@ Commercial Product         ██▌░░░░░░░  25%
 
 **Current phase:** The Self Improvement Loop, Runtime Memory Integration, Memory Intelligence Layer, Cognitive Learning Layer, Observability Foundation and the API / UI Contract Layer are fully operational and integrated into the Agent Runtime.
 
-The current focus moves to **V1.32 — Cloud Infrastructure**, making the platform deployable anywhere with free, provider-neutral infrastructure (Docker, free tier) before any paid managed service is considered.
+The current focus moves to **V1.32 — Cloud & Deployment**, making the secured API surface deployable, observable and operable in cloud environments with free, provider-neutral infrastructure (Docker, free tier) before any paid managed service is considered.
 
 ---
 
@@ -1069,7 +1092,7 @@ The current focus moves to **V1.32 — Cloud Infrastructure**, making the platfo
 
 **Completed Milestone:** V1.30 — Security & Governance
 
-**Next Milestone:** V1.32 — Cloud Infrastructure
+**Next Milestone:** V1.32 — Cloud & Deployment
 
 **Milestone Status:** V1.30 ✅ Completed
 
@@ -1353,11 +1376,12 @@ This principle has remained consistent since V1.0.
 V1.27 — Cognitive Learning Integration ✅ RELEASED
 V1.28 — Observability Foundation ✅ RELEASED
 V1.29 — API / UI Contract ✅ COMPLETED
+V1.30 — Security & Governance ✅ COMPLETED
 
 V1.30 — Security & Governance ✅ COMPLETED
 
 Next Milestone:
-V1.32 — Cloud Infrastructure 🚧
+V1.32 — Cloud & Deployment 🚧
 
 Branch:
 main
@@ -1377,7 +1401,7 @@ Security & Governance
 ✅ COMPLETED
         ↓
 V1.32
-Cloud Infrastructure
+Cloud & Deployment
 🚧 NEXT
 ```
 
@@ -1454,19 +1478,33 @@ Validation:
 
 ### V1.30 — Security & Governance ✅ COMPLETED
 
-Delivered:
+Delivered and merged 2026-12-05 (PRs #176–#180, issues #171–#175):
 
-- authentication and authorization over the API surface;
-- access governance for cognitive endpoints;
-- policy enforcement;
-- audit-ready security controls.
+- authentication and authorization over the API surface (API key, `X-API-Key`);
+- access governance for cognitive endpoints (read-only scope);
+- policy enforcement (per-key rate limiting, security headers);
+- audit-ready security controls (structured audit events).
 
-Implemented and merged: #171 API key authentication (ADR-018-001);
-#173 canonical error handlers registered in the app (ADR-018-002);
-#174 read-only API key scope (ADR-018-003);
-#175 per-key rate limiting and security headers (ADR-018-004);
-#172 audit-ready security logging (ADR-018-005).
-Issues #171–#175 are closed; the milestone is complete and merged.
+Validation:
+
+1341 automated tests collected, 1341 passing.
+
+### V1.32 — Cloud & Deployment 🚧 IN PROGRESS
+
+Planned focus:
+
+- runtime configuration, secrets and environment management (#155);
+- infrastructure as code — containers, Compose, Kubernetes (#153);
+- CI/CD and progressive delivery (#154);
+- cloud observability (#159), cache/queue (#158), managed data (#157);
+- autoscaling (#160), disaster recovery (#152, #161), FinOps (#162);
+- production readiness (#163) and final integration (#164).
+
+Implementation started: #155 runtime configuration & secrets
+management (ADR-019-001). No budget for paid cloud — the track ships
+free, provider-neutral infrastructure first; paid managed services
+only after the product is ready and working. Issues #150–#164 track
+the milestone.
 
 ### Future Evolution
 
@@ -1581,7 +1619,7 @@ The LLM Data Intelligence System is evolving from a software project into a comp
 | **Development Model** | Capability Driven Architecture |
 | **Engineering Process** | Cognitive Capability Engineering (CCE) |
 | **Completed Milestone** | V1.30 — Security & Governance |
-| **Next Milestone** | V1.32 — Cloud Infrastructure |
+| **Next Milestone** | V1.32 — Cloud & Deployment |
 | **Milestone Status** | V1.30 ✅ Completed |
 | **Current Branch** | `main` |
 | **Latest Validation** | 1341 automated tests |
