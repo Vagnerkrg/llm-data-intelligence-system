@@ -1,0 +1,8 @@
+# V1.32 (#153) — Kubernetes namespace (provider-neutral).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm-data-intelligence
+  labels:
+    app.kubernetes.io/name: llm-data-intelligence-system
+    app.kubernetes.io/part-of: llm-data-intelligence-system

@@ -1,0 +1,73 @@
+# V1.32 (#153) — API Deployment (provider-neutral).
+#
+# Image note: the tag is a placeholder. CI builds the image once per
+# commit and tags it with the commit SHA (issue #154); the Deployment
+# must reference that exact tag so the same artifact is promoted
+# between environments. Never use `:latest` in staging/production.
+#
+# Autoscaling lives in issue #160; until then replicas stay at 1 and
+# the HorizontalPodAutoscaler is intentionally absent.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-data-intelligence-api
+  namespace: llm-data-intelligence
+  labels:
+    app.kubernetes.io/name: llm-data-intelligence-system
+    app.kubernetes.io/part-of: llm-data-intelligence-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: llm-data-intelligence-system
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: llm-data-intelligence-system
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: llm-data-intelligence-system:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: llm-data-intelligence-config
+            - secretRef:
+                name: llm-data-intelligence-secrets
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "1"
+              memory: "2Gi"
+          # The secured app exposes GET /health (public, no key needed).
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL

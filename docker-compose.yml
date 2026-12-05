@@ -1,0 +1,52 @@
+# V1.32 (#153) — provider-neutral local deployment.
+#
+# One service (api) is enough to run the secured API locally or on any
+# Docker host. Secrets come from .env (gitignored, see .env.example);
+# nothing secret is written in this file.
+#
+#   docker compose up --build        # start (development defaults)
+#   docker compose up --build -d     # detached
+#   docker compose down              # stop
+#
+# The Hugging Face model cache is a named volume so embedding-model
+# downloads survive container restarts instead of hitting the network
+# (and the Hugging Face rate limit) on every start.
+#
+# Extension points (later V1.32 issues, not placeholders with secrets):
+#   - cache/queue (issue #158): a `redis` service joins this file;
+#   - observability (issue #159): a metrics endpoint is scraped from
+#     the api service; no extra service is needed for that.
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: llm-data-intelligence-system:latest
+    container_name: llm-data-intelligence-api
+    env_file:
+      - .env
+    environment:
+      # Non-secret defaults; secrets stay in .env.
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - PORT=${PORT:-8000}
+    ports:
+      - "${PORT:-8000}:8000"
+    volumes:
+      - hf-cache:/home/appuser/.cache/huggingface
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  hf-cache:

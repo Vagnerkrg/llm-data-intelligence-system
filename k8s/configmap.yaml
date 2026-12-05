@@ -1,0 +1,20 @@
+# V1.32 (#153) — non-secret configuration (provider-neutral).
+#
+# Only values that are safe to commit live here. Secrets (LLM_API_KEY,
+# LLM_API_KEY_READONLY, GROQ_API_KEY) live in k8s/secret.yaml as
+# placeholders and must be replaced by the operator — or, preferably,
+# by the cluster secret manager (issue #156). See
+# docs/deployment/iac-strategy.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llm-data-intelligence-config
+  namespace: llm-data-intelligence
+  labels:
+    app.kubernetes.io/name: llm-data-intelligence-system
+    app.kubernetes.io/part-of: llm-data-intelligence-system
+data:
+  ENVIRONMENT: "staging"
+  LLM_FEATURE_FLAGS: "rate_limiting=true,audit_logging=true"
+  LLM_API_KEY_RATE_LIMIT_PER_MINUTE: "60"
+  PORT: "8000"

@@ -1,0 +1,22 @@
+# V1.32 (#153) — API Service (provider-neutral, ClusterIP).
+#
+# Internal-only by design: the API is reached through the cluster
+# ingress or a port-forward, never directly from the internet. A
+# managed LoadBalancer/Ingress is provider-specific (issue #156) and
+# is intentionally not declared here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-data-intelligence-api
+  namespace: llm-data-intelligence
+  labels:
+    app.kubernetes.io/name: llm-data-intelligence-system
+    app.kubernetes.io/part-of: llm-data-intelligence-system
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: llm-data-intelligence-system
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
