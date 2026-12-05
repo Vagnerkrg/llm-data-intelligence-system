@@ -7,6 +7,9 @@ from fastapi import (
     status,
 )
 
+from src.api.auth import (
+    verify_api_key,
+)
 from src.api.dependencies import (
     get_cognitive_state_service,
     get_execution_service,
@@ -87,6 +90,11 @@ def ask_question(
 @router.post(
     "/api/v1/ask",
     response_model=ExecutionResponse,
+    dependencies=[
+        Depends(
+            verify_api_key,
+        ),
+    ],
     responses={
         400: {
             "model": APIErrorResponse,
@@ -128,6 +136,11 @@ def execute(
 @router.get(
     "/api/v1/executions/{execution_id}",
     response_model=ExecutionResponse,
+    dependencies=[
+        Depends(
+            verify_api_key,
+        ),
+    ],
     responses={
         404: {
             "model": APIErrorResponse,
@@ -184,6 +197,11 @@ def get_execution(
 @router.get(
     "/api/v1/executions/{execution_id}/trace",
     response_model=ExecutionTraceResponse,
+    dependencies=[
+        Depends(
+            verify_api_key,
+        ),
+    ],
     responses={
         404: {
             "model": APIErrorResponse,
@@ -245,6 +263,11 @@ def get_execution_trace(
 @router.get(
     "/api/v1/executions/{execution_id}/cognitive-state",
     response_model=CognitiveStateResponse,
+    dependencies=[
+        Depends(
+            verify_api_key,
+        ),
+    ],
     responses={
         404: {
             "model": APIErrorResponse,
@@ -306,6 +329,11 @@ def get_cognitive_state(
 @router.get(
     "/api/v1/executions/{execution_id}/memory",
     response_model=MemoryResponse,
+    dependencies=[
+        Depends(
+            verify_api_key,
+        ),
+    ],
     responses={
         404: {
             "model": APIErrorResponse,
@@ -362,6 +390,11 @@ def get_execution_memory(
 @router.get(
     "/api/v1/executions/{execution_id}/knowledge",
     response_model=KnowledgeResponse,
+    dependencies=[
+        Depends(
+            verify_api_key,
+        ),
+    ],
     responses={
         404: {
             "model": APIErrorResponse,
@@ -423,6 +456,11 @@ def get_execution_knowledge(
 @router.get(
     "/api/v1/executions/{execution_id}/learning",
     response_model=LearningResponse,
+    dependencies=[
+        Depends(
+            verify_api_key,
+        ),
+    ],
     responses={
         404: {
             "model": APIErrorResponse,
@@ -479,6 +517,11 @@ def get_execution_learning(
 @router.get(
     "/api/v1/executions/{execution_id}/evolution",
     response_model=EvolutionResponse,
+    dependencies=[
+        Depends(
+            verify_api_key,
+        ),
+    ],
     responses={
         404: {
             "model": APIErrorResponse,

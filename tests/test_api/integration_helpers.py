@@ -2,6 +2,10 @@
 
 from fastapi import FastAPI
 
+from src.api.auth import (
+    ApiKey,
+    verify_api_key,
+)
 from src.api.dependencies import (
     get_cognitive_state_service,
     get_execution_service,
@@ -68,6 +72,11 @@ def build_integration_app(
         LearningEvolutionApplicationService(
             runtime=runtime,
         )
+    )
+
+    # V1.30 (#171): isolated apps authenticate via dependency override.
+    application.dependency_overrides[verify_api_key] = lambda: ApiKey(
+        scope="execute",
     )
 
     return application

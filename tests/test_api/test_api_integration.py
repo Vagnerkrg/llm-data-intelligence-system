@@ -7,6 +7,10 @@ from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 
 from src.api.app import app
+from src.api.auth import (
+    ApiKey,
+    verify_api_key,
+)
 from src.observability.domain.enums import (
     ErrorSeverity,
     EventType,
@@ -14,6 +18,13 @@ from src.observability.domain.enums import (
 )
 from src.observability.services.execution_trace import (
     ExecutionTraceService,
+)
+
+
+# V1.30 (#171): the real app requires an API key on /api/v1/*; the
+# integration tests authenticate through a dependency override.
+app.dependency_overrides[verify_api_key] = lambda: ApiKey(
+    scope="execute",
 )
 
 

@@ -3,6 +3,10 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from src.api.auth import (
+    ApiKey,
+    verify_api_key,
+)
 from src.api.dependencies import (
     get_memory_knowledge_service,
 )
@@ -44,6 +48,11 @@ def build_client(
     )
 
     app.dependency_overrides[get_memory_knowledge_service] = lambda: service
+
+    # V1.30 (#171): isolated apps authenticate via dependency override.
+    app.dependency_overrides[verify_api_key] = lambda: ApiKey(
+        scope="execute",
+    )
 
     return TestClient(
         app,
