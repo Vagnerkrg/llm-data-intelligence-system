@@ -8,6 +8,7 @@ from fastapi import (
 )
 
 from src.api.auth import (
+    require_execute_scope,
     verify_api_key,
 )
 from src.api.dependencies import (
@@ -92,13 +93,17 @@ def ask_question(
     response_model=ExecutionResponse,
     dependencies=[
         Depends(
-            verify_api_key,
+            require_execute_scope,
         ),
     ],
     responses={
         400: {
             "model": APIErrorResponse,
             "description": "Invalid request.",
+        },
+        403: {
+            "model": APIErrorResponse,
+            "description": "Forbidden: the API key lacks the execute scope.",
         },
         422: {
             "model": APIErrorResponse,
