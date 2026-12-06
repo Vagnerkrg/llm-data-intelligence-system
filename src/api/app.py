@@ -15,6 +15,9 @@ from src.api.exceptions import APIException
 from src.api.health import router as health_router
 from src.api.routes import router
 from src.api.routes_async import router as async_router
+from src.api.routes_observability import (
+    router as observability_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.core.exceptions import ApplicationException
 
@@ -77,4 +80,12 @@ app.include_router(
 # like every health endpoint.
 app.include_router(
     health_router,
+)
+
+# V1.32 (#159): observability routes — Prometheus metrics, readiness
+# and the observability API (SLOs, alerts, dashboards, cost).
+# /ready stays public like /health; every other observability
+# endpoint requires an API key (read scope is enough).
+app.include_router(
+    observability_router,
 )
