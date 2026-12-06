@@ -157,6 +157,37 @@ def _record_ephemeral_key_in_env_file(key: str) -> bool:
     return True
 
 
+def _record_debug_false_in_env_file() -> bool:
+    """Write ``DEBUG=false`` into the Compose ``.env`` file.
+
+    Staging is a strict environment: the container's own gate
+    rejects ``DEBUG=true`` (exposes tracebacks and interactive
+    docs), and the ``.env`` prepared by ``scripts/ci_write_env.py``
+    copies ``DEBUG=true`` from ``.env.example``. The container
+    reads ``.env``, not this process, so staging deploys must set
+    ``DEBUG=false`` there before ``docker compose up`` — otherwise
+    the container exits before serving and the health wait times
+    out. Only the ``DEBUG`` line is touched (appended when absent);
+    every other line is preserved verbatim. Returns True when the
+    file was updated, False when ``.env`` does not exist.
+    """
+    if not ENV_FILE.is_file():
+        return False
+    lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
+    for index, line in enumerate(lines):
+        match = _KEY_VALUE_RE.match(line)
+        if match is not None and match.group(2) == "DEBUG":
+            lines[index] = f"{match.group(1)}DEBUG=false"
+            break
+    else:
+        lines.append("DEBUG=false")
+    content = "\n".join(lines)
+    if content:
+        content += "\n"
+    ENV_FILE.write_text(content, encoding="utf-8")
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -316,6 +347,19 @@ def main(argv: list[str] | None = None) -> int:
                 "warning: .env not found; the ephemeral staging key "
                 "was not written to it — docker compose up will "
                 "surface the real problem"
+            )
+
+    # Staging is strict: the container's gate rejects DEBUG=true,
+    # which ci_write_env.py copies from .env.example into the
+    # Compose `.env` the container actually reads. Force
+    # DEBUG=false there before `docker compose up` (staging only;
+    # production keeps failing closed on its real configuration).
+    if args.environment == "staging" and not args.dry_run:
+        if not _record_debug_false_in_env_file():
+            print(
+                "warning: .env not found; DEBUG=false was not "
+                "written to it — docker compose up will surface "
+                "the real problem"
             )
 
     # 3. Deploy with Compose, using the artifact tag.

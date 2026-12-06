@@ -25,6 +25,7 @@ from types import SimpleNamespace
 import pytest
 
 from scripts.deploy import (
+    _record_debug_false_in_env_file,
     _record_ephemeral_key_in_env_file,
     _wait_for_health,
     main,
@@ -355,4 +356,68 @@ def test_record_ephemeral_key_missing_file_returns_false(
     """No `.env` at all: report False and create nothing."""
     monkeypatch.setattr("scripts.deploy.ENV_FILE", tmp_path / ".env")
     assert _record_ephemeral_key_in_env_file(EPHEMERAL_KEY) is False
+    assert not (tmp_path / ".env").exists()
+
+
+def test_main_staging_forces_debug_false_in_env(tmp_path, monkeypatch):
+    """Staging: DEBUG=true in the Compose `.env` becomes false.
+
+    The container reads `.env`, not this process, and staging is a
+    strict environment whose gate rejects DEBUG=true — the value
+    ci_write_env.py copies from `.env.example`. The deploy must
+    rewrite that line before `docker compose up`, preserving every
+    other line. Runs with a real key set, proving the DEBUG fix is
+    independent of the ephemeral-key path.
+    """
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "APP_NAME=LLM Data Intelligence System\n"
+        "DEBUG=true\n"
+        "LLM_API_KEY=<redacted>\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("scripts.deploy.ENV_FILE", env_file)
+    monkeypatch.setenv("LLM_API_KEY", "a-real-staging-key-for-tests")
+    monkeypatch.delenv("LLM_API_KEY_READONLY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    _patch_deploy_stubs(monkeypatch)
+    try:
+        assert (
+            main(
+                [
+                    "--environment",
+                    "staging",
+                    "--image",
+                    f"llm-data-intelligence-system:{SHA}",
+                    "--commit-sha",
+                    SHA,
+                ]
+            )
+            == 0
+        )
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+    content = env_file.read_text(encoding="utf-8")
+    assert "DEBUG=false" in content
+    assert "DEBUG=true" not in content
+    assert "APP_NAME=LLM Data Intelligence System" in content
+
+
+def test_record_debug_false_appends_missing_line(tmp_path, monkeypatch):
+    """No DEBUG line yet: the helper appends DEBUG=false at the end."""
+    env_file = tmp_path / ".env"
+    env_file.write_text("APP_NAME=x\n", encoding="utf-8")
+    monkeypatch.setattr("scripts.deploy.ENV_FILE", env_file)
+    assert _record_debug_false_in_env_file() is True
+    assert env_file.read_text(encoding="utf-8") == (
+        "APP_NAME=x\nDEBUG=false\n"
+    )
+
+
+def test_record_debug_false_missing_file_returns_false(
+    tmp_path, monkeypatch
+):
+    """No `.env` at all: report False and create nothing."""
+    monkeypatch.setattr("scripts.deploy.ENV_FILE", tmp_path / ".env")
+    assert _record_debug_false_in_env_file() is False
     assert not (tmp_path / ".env").exists()
