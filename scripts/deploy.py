@@ -12,7 +12,10 @@ Steps, in order:
    environment approval configured in the workflow).
 2. Run the fail-closed config gate (``python -m src.config.runtime
    --strict``) with the target environment — a misconfigured deploy
-   aborts before anything starts.
+   aborts before anything starts. For staging, a missing LLM_API_KEY
+   is replaced by a one-run ephemeral key (CI staging is disposable
+   and no real key is stored in GitHub); production still requires
+   a real key and never generates one.
 3. Record the promotion (same artifact through the chain
    development → testing → staging → production; skipping a stage or
    promoting a different artifact is refused).
@@ -40,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -49,6 +53,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.config.runtime import _is_real_secret  # noqa: E402
 from src.deployment.notifications import (  # noqa: E402
     EVENT_DEPLOYMENT_COMPLETED,
     EVENT_DEPLOYMENT_FAILED,
@@ -203,6 +208,19 @@ def main(argv: list[str] | None = None) -> int:
     # 1. Fail-closed config gate for the target environment.
     env = dict(os.environ)
     env["ENVIRONMENT"] = args.environment
+    if args.environment == "staging" and not _is_real_secret(env.get("LLM_API_KEY")):
+        # Ephemeral staging key (Vagner's decision, 2026-12-06): the
+        # strict gate requires a real LLM_API_KEY in staging, but no
+        # real key is configured for CI and none is stored in GitHub.
+        # CI staging is an ephemeral deploy-validation environment
+        # (the runner is torn down afterwards), so mint a one-run
+        # key for this deploy only. It is never printed. Production
+        # stays fail-closed: it still requires a real LLM_API_KEY
+        # (and GROQ_API_KEY) and never generates one.
+        ephemeral_key = secrets.token_urlsafe(32)
+        os.environ["LLM_API_KEY"] = ephemeral_key
+        env["LLM_API_KEY"] = ephemeral_key
+        print("staging: generated an ephemeral LLM_API_KEY for this run only")
     print("running the fail-closed config gate:")
     gate = subprocess.run(
         [sys.executable, "-m", "src.config.runtime", "--strict"],

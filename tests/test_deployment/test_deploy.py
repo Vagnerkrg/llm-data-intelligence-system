@@ -7,9 +7,15 @@ matches the container smoke test (scripts/smoke_test.py waits up to
 connection, a timeout — are "not ready yet" and retried until the
 deadline, never a crash on the first probe. No Docker is needed for
 these tests.
+
+Also covers the ephemeral staging key: staging without LLM_API_KEY
+mints a one-run key so the strict gate passes, production without a
+key still fails closed, and the generated key never appears in the
+output.
 """
 
 import inspect
+import os
 import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +25,10 @@ import pytest
 from scripts.deploy import _wait_for_health, main
 
 SHA = "a" * 40
+
+# Fixed stand-in for the random ephemeral key, so the tests can prove
+# the generated value is used (set in the environment) but never printed.
+EPHEMERAL_KEY = "ephemeral-test-key-for-staging-only"
 
 
 class _HealthHandler(BaseHTTPRequestHandler):
@@ -141,3 +151,86 @@ def test_main_accepts_health_timeout_flag(monkeypatch):
         )
         == 0
     )
+
+
+def _staging_dry_run_args():
+    return [
+        "--environment",
+        "staging",
+        "--image",
+        f"llm-data-intelligence-system:{SHA}",
+        "--commit-sha",
+        SHA,
+        "--dry-run",
+    ]
+
+
+def test_main_staging_without_key_generates_ephemeral_key(monkeypatch):
+    """Staging without LLM_API_KEY mints a one-run key and passes the gate.
+
+    CI staging is ephemeral (the runner is torn down afterwards) and
+    no real key is stored in GitHub, so the deploy generates a random
+    key for this run only — the strict gate, which requires a real key
+    in staging, is satisfied. The key lands in the process environment
+    and in the env passed to the gate.
+    """
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_API_KEY_READONLY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setattr("secrets.token_urlsafe", lambda n: EPHEMERAL_KEY)
+    try:
+        assert main(_staging_dry_run_args()) == 0
+        assert os.environ.get("LLM_API_KEY") == EPHEMERAL_KEY
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+
+
+def test_main_staging_with_real_key_keeps_it(monkeypatch):
+    """A configured LLM_API_KEY is used as-is; nothing is generated."""
+    monkeypatch.setenv("LLM_API_KEY", "real-key-from-ci-secrets")
+    monkeypatch.delenv("LLM_API_KEY_READONLY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    assert main(_staging_dry_run_args()) == 0
+    assert os.environ["LLM_API_KEY"] == "real-key-from-ci-secrets"
+
+
+def test_main_production_without_key_still_fails(monkeypatch):
+    """Production without a real key still fails closed (no key minted)."""
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_API_KEY_READONLY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    assert (
+        main(
+            [
+                "--environment",
+                "production",
+                "--image",
+                f"llm-data-intelligence-system:{SHA}",
+                "--commit-sha",
+                SHA,
+                "--confirm-production",
+                "--dry-run",
+            ]
+        )
+        == 1
+    )
+    assert "LLM_API_KEY" not in os.environ
+
+
+def test_ephemeral_staging_key_never_printed(monkeypatch, capfd):
+    """The generated key must never appear in the deploy output.
+
+    ``capfd`` (not ``capsys``) is used on purpose: the config gate
+    runs as a subprocess, and only fd-level capture sees its output.
+    """
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_API_KEY_READONLY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setattr("secrets.token_urlsafe", lambda n: EPHEMERAL_KEY)
+    try:
+        assert main(_staging_dry_run_args()) == 0
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+    captured = capfd.readouterr()
+    assert EPHEMERAL_KEY not in captured.out
+    assert EPHEMERAL_KEY not in captured.err
