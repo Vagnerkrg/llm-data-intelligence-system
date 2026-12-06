@@ -9,9 +9,10 @@ deadline, never a crash on the first probe. No Docker is needed for
 these tests.
 
 Also covers the ephemeral staging key: staging without LLM_API_KEY
-mints a one-run key so the strict gate passes, production without a
-key still fails closed, and the generated key never appears in the
-output.
+mints a one-run key so the strict gate passes, the key is also
+written to the Compose ``.env`` (the container reads ``.env``, not
+this process), production without a key still fails closed and
+touches no file, and the generated key never appears in the output.
 """
 
 import inspect
@@ -19,10 +20,15 @@ import os
 import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import pytest
 
-from scripts.deploy import _wait_for_health, main
+from scripts.deploy import (
+    _record_ephemeral_key_in_env_file,
+    _wait_for_health,
+    main,
+)
 
 SHA = "a" * 40
 
@@ -234,3 +240,119 @@ def test_ephemeral_staging_key_never_printed(monkeypatch, capfd):
     captured = capfd.readouterr()
     assert EPHEMERAL_KEY not in captured.out
     assert EPHEMERAL_KEY not in captured.err
+
+
+def _patch_deploy_stubs(monkeypatch):
+    """Let a non-dry-run ``main()`` finish without Docker or a live API."""
+    monkeypatch.setattr("scripts.deploy._run", lambda *a, **k: 0)
+    monkeypatch.setattr(
+        "scripts.deploy._wait_for_health", lambda *a, **k: True
+    )
+    monkeypatch.setattr(
+        "scripts.deploy.collect_snapshot", lambda *a, **k: object()
+    )
+    monkeypatch.setattr(
+        "scripts.deploy.validate_post_deploy",
+        lambda *a, **k: SimpleNamespace(passed=True, checks=[]),
+    )
+
+
+def test_main_staging_without_key_writes_ephemeral_key_to_env(
+    tmp_path, monkeypatch, capfd
+):
+    """Staging: the ephemeral key also lands in the Compose ``.env``.
+
+    The api container reads ``.env`` (docker-compose ``env_file``),
+    not this process, and its entrypoint re-runs the strict gate —
+    the minted key must be written there before ``docker compose
+    up``, or the container rejects the placeholder
+    ``ci_write_env.py`` left and the health wait times out. Only
+    the ``LLM_API_KEY`` line changes; the rest is preserved, and
+    the key never appears in the output.
+    """
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "APP_NAME=LLM Data Intelligence System\n"
+        "LLM_API_KEY=<redacted>\n"
+        "LLM_API_KEY_READONLY=your_readonly_key_here\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("scripts.deploy.ENV_FILE", env_file)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_API_KEY_READONLY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setattr("secrets.token_urlsafe", lambda n: EPHEMERAL_KEY)
+    _patch_deploy_stubs(monkeypatch)
+    try:
+        assert (
+            main(
+                [
+                    "--environment",
+                    "staging",
+                    "--image",
+                    f"llm-data-intelligence-system:{SHA}",
+                    "--commit-sha",
+                    SHA,
+                ]
+            )
+            == 0
+        )
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+    content = env_file.read_text(encoding="utf-8")
+    assert f"LLM_API_KEY={EPHEMERAL_KEY}" in content
+    assert "your_api_key_here" not in content
+    assert "LLM_API_KEY_READONLY=your_readonly_key_here" in content
+    captured = capfd.readouterr()
+    assert EPHEMERAL_KEY not in captured.out
+    assert EPHEMERAL_KEY not in captured.err
+
+
+def test_main_production_without_key_writes_nothing_to_env(
+    tmp_path, monkeypatch
+):
+    """Production without a real key fails closed and touches no file."""
+    env_file = tmp_path / ".env"
+    original = "LLM_API_KEY=<redacted>\n"
+    env_file.write_text(original, encoding="utf-8")
+    monkeypatch.setattr("scripts.deploy.ENV_FILE", env_file)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_API_KEY_READONLY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    assert (
+        main(
+            [
+                "--environment",
+                "production",
+                "--image",
+                f"llm-data-intelligence-system:{SHA}",
+                "--commit-sha",
+                SHA,
+                "--confirm-production",
+                "--dry-run",
+            ]
+        )
+        == 1
+    )
+    assert env_file.read_text(encoding="utf-8") == original
+    assert "LLM_API_KEY" not in os.environ
+
+
+def test_record_ephemeral_key_appends_missing_line(tmp_path, monkeypatch):
+    """No LLM_API_KEY line yet: the helper appends one at the end."""
+    env_file = tmp_path / ".env"
+    env_file.write_text("APP_NAME=x\n", encoding="utf-8")
+    monkeypatch.setattr("scripts.deploy.ENV_FILE", env_file)
+    assert _record_ephemeral_key_in_env_file(EPHEMERAL_KEY) is True
+    assert env_file.read_text(encoding="utf-8") == (
+        f"APP_NAME=x\nLLM_API_KEY={EPHEMERAL_KEY}\n"
+    )
+
+
+def test_record_ephemeral_key_missing_file_returns_false(
+    tmp_path, monkeypatch
+):
+    """No `.env` at all: report False and create nothing."""
+    monkeypatch.setattr("scripts.deploy.ENV_FILE", tmp_path / ".env")
+    assert _record_ephemeral_key_in_env_file(EPHEMERAL_KEY) is False
+    assert not (tmp_path / ".env").exists()
