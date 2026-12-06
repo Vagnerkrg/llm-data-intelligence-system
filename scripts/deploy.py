@@ -78,7 +78,14 @@ def _run(command: list[str], env: dict[str, str], dry_run: bool) -> int:
     return result.returncode
 
 
-def _wait_for_health(base_url: str, timeout_seconds: int = 60) -> bool:
+def _wait_for_health(base_url: str, timeout_seconds: int = 300) -> bool:
+    """Poll GET /health until it answers 200 or the timeout expires.
+
+    The default (300 s) matches the container smoke test
+    (``scripts/smoke_test.py`` waits up to 5 minutes): on a cold
+    runner the image pull and the first start take a while, and a
+    60 s wait gave up on healthy containers.
+    """
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         try:
@@ -129,6 +136,12 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=DEFAULT_PORT,
         help="local port the API listens on",
+    )
+    parser.add_argument(
+        "--health-timeout",
+        type=int,
+        default=300,
+        help="seconds to wait for GET /health (default: 300)",
     )
     parser.add_argument(
         "--dry-run",
@@ -246,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     print(f"waiting for {base_url}/health ...")
-    if not _wait_for_health(base_url):
+    if not _wait_for_health(base_url, args.health_timeout):
         print("deploy failed: API did not become healthy in time")
         emit_deployment_event(
             EVENT_DEPLOYMENT_FAILED, args.environment, tag,
