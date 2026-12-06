@@ -9,11 +9,15 @@ Checks, all without a cloud provider and without Docker:
   entrypoint that runs the fail-closed config gate, and no literal
   secret value in any ENV line.
 - docker-compose.yml: parses, the api service has a healthcheck and
-  reads secrets from env_file (never from inline environment values).
+  reads secrets from env_file (never from inline environment values);
+  the redis service (V1.32 #158) has a healthcheck, binds to
+  localhost only and has a data volume.
 - k8s/*.yaml: every manifest parses; the Deployment has liveness and
   readiness probes, resource requests/limits and a non-root security
   context; the Service selector matches the Deployment labels; the
-  Secret holds placeholders only (no real secret is committed).
+  Secret holds placeholders only (no real secret is committed); the
+  Redis Deployment/Service/PVC (V1.32 #158) follow the same rules
+  with redis-cli ping probes and a ClusterIP service.
 
 Usage:
     python scripts/validate_iac.py [--root PATH]
@@ -148,6 +152,36 @@ def _check_compose(root: Path, failures: list[str], passes: list[str]) -> None:
     if not any("literal secret" in f for f in failures):
         passes.append("docker-compose.yml: no literal secret in environment")
 
+    # V1.32 (#158) — the redis service backs the cache/queue backends.
+    redis = services.get("redis")
+    if redis is None:
+        failures.append("docker-compose.yml: no 'redis' service (#158)")
+        return
+    passes.append("docker-compose.yml: 'redis' service present")
+
+    if "healthcheck" in redis:
+        passes.append("docker-compose.yml: redis has a healthcheck")
+    else:
+        failures.append("docker-compose.yml: redis has no healthcheck")
+
+    # Localhost-only binding: the local Redis must never be exposed
+    # beyond the machine it runs on.
+    ports = redis.get("ports", [])
+    if ports and all(
+        str(port).startswith("127.0.0.1:") for port in ports
+    ):
+        passes.append("docker-compose.yml: redis binds to localhost only")
+    else:
+        failures.append(
+            "docker-compose.yml: redis must bind to 127.0.0.1 only "
+            f"(got ports={ports!r})"
+        )
+
+    if redis.get("volumes"):
+        passes.append("docker-compose.yml: redis has a data volume")
+    else:
+        failures.append("docker-compose.yml: redis has no data volume")
+
 
 def _check_k8s(root: Path, failures: list[str], passes: list[str]) -> None:
     k8s_dir = root / "k8s"
@@ -231,6 +265,74 @@ def _check_k8s(root: Path, failures: list[str], passes: list[str]) -> None:
             )
     if not any("non-placeholder" in f for f in failures):
         passes.append("k8s/secret.yaml: placeholders only")
+
+    # V1.32 (#158) — Redis Deployment/Service/PVC for cache/queue.
+    redis_deployment = manifests.get("redis-deployment.yaml", {})
+    redis_template = redis_deployment.get("spec", {}).get("template", {})
+    redis_pod_spec = redis_template.get("spec", {})
+    redis_containers = redis_pod_spec.get("containers", [])
+    if not redis_containers:
+        failures.append("k8s/redis-deployment.yaml: no containers")
+        return
+    redis_container = redis_containers[0]
+    for probe in ("livenessProbe", "readinessProbe"):
+        command = redis_container.get(probe, {}).get("exec", {}).get("command", [])
+        if command == ["redis-cli", "ping"]:
+            passes.append(
+                f"k8s/redis-deployment.yaml: {probe} runs redis-cli ping"
+            )
+        else:
+            failures.append(
+                f"k8s/redis-deployment.yaml: {probe} must run redis-cli ping"
+            )
+    redis_resources = redis_container.get("resources", {})
+    if redis_resources.get("requests") and redis_resources.get("limits"):
+        passes.append(
+            "k8s/redis-deployment.yaml: resource requests and limits set"
+        )
+    else:
+        failures.append(
+            "k8s/redis-deployment.yaml: resource requests/limits missing"
+        )
+    if redis_pod_spec.get("securityContext", {}).get("runAsNonRoot") is True:
+        passes.append("k8s/redis-deployment.yaml: runAsNonRoot")
+    else:
+        failures.append("k8s/redis-deployment.yaml: runAsNonRoot missing")
+
+    redis_service = manifests.get("redis-service.yaml", {})
+    redis_selector = redis_service.get("spec", {}).get("selector", {})
+    redis_labels = redis_template.get("metadata", {}).get("labels", {})
+    if redis_service.get("spec", {}).get("type") == "ClusterIP":
+        passes.append("k8s/redis-service.yaml: ClusterIP (internal only)")
+    else:
+        failures.append(
+            "k8s/redis-service.yaml: must be ClusterIP (internal only)"
+        )
+    if redis_selector and all(
+        redis_labels.get(k) == v for k, v in redis_selector.items()
+    ):
+        passes.append(
+            "k8s/redis-service.yaml: selector matches Redis Deployment labels"
+        )
+    else:
+        failures.append(
+            "k8s/redis-service.yaml: selector does not match "
+            "Redis Deployment labels"
+        )
+
+    redis_pvc = manifests.get("redis-pvc.yaml", {})
+    storage = (
+        redis_pvc.get("spec", {})
+        .get("resources", {})
+        .get("requests", {})
+        .get("storage")
+    )
+    if storage:
+        passes.append(
+            f"k8s/redis-pvc.yaml: storage requested ({storage})"
+        )
+    else:
+        failures.append("k8s/redis-pvc.yaml: storage request missing")
 
 
 def main(argv: list[str] | None = None) -> int:

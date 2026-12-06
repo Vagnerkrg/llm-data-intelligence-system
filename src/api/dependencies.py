@@ -20,6 +20,16 @@ from src.application.learning_evolution_service import (
 from src.application.memory_knowledge_service import (
     MemoryKnowledgeApplicationService,
 )
+from src.observability.services.platform import ObservabilityPlatform
+
+
+@lru_cache
+def get_observability_platform() -> ObservabilityPlatform:
+    """Return the process-wide observability platform singleton.
+
+    V1.32 (#159): the observability API reads from this facade.
+    """
+    return ObservabilityPlatform()
 
 
 @lru_cache
@@ -76,3 +86,50 @@ def get_capacity_platform() -> "CapacityPlatform":
     from src.capacity.platform import CapacityPlatform
 
     return CapacityPlatform(load_capacity_config())
+  
+@lru_cache
+
+def get_performance_platform() -> "PerformancePlatform":
+    """Return the performance engineering platform singleton.
+
+    Built from the performance configuration (V1.32 #151). Runs
+    are kept in memory; the CLI (``scripts/run_load_test.py``)
+    persists them to the data directory. The platform never
+    invents data it does not have.
+    """
+    from src.performance.config import load_performance_config
+    from src.performance.platform import PerformancePlatform
+
+    return PerformancePlatform(load_performance_config())
+  
+@lru_cache
+  
+def get_async_platform() -> "AsyncProcessingPlatform":
+    """Return the async processing platform singleton.
+
+    Built from the runtime configuration (V1.32 #158). Workers are
+    created but not started — the API only enqueues and observes;
+    workers run as a separate process (``scripts/run_worker.py``).
+    A Redis backend that cannot be reached fails here, at first use,
+    with a clear error instead of serving half-working endpoints.
+    """
+    from src.cache.config import CacheConfig, QueueConfig
+    from src.config.runtime import load_runtime_config
+    from src.queue.platform import AsyncProcessingPlatform
+
+    runtime = load_runtime_config()
+    return AsyncProcessingPlatform.from_configs(
+        CacheConfig(
+            backend=runtime.cache_backend,
+            redis_url=runtime.redis_url,
+            default_ttl_seconds=runtime.cache_default_ttl_seconds,
+            max_entries=runtime.cache_max_entries,
+        ),
+        QueueConfig(
+            backend=runtime.queue_backend,
+            redis_url=runtime.redis_url,
+            worker_count=runtime.worker_count,
+            max_depth=runtime.queue_max_depth,
+            default_max_retries=runtime.job_max_retries,
+        ),
+    )

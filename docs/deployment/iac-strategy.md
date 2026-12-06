@@ -11,11 +11,14 @@
 | --- | --- |
 | `Dockerfile` | Multi-stage image (builder + runtime), non-root, HEALTHCHECK on `/health`. Serves the secured app (`src.api.app:app`). |
 | `docker/entrypoint.sh` | Fail-closed startup gate (`python -m src.config.runtime --strict`) then uvicorn. |
-| `docker-compose.yml` | Local deployment: one `api` service, secrets from `.env`, HF cache volume. |
+| `docker-compose.yml` | Local deployment: `api` service plus a `redis` service (local-only, AOF persistence), secrets from `.env`, HF cache volume. (#158) |
 | `k8s/namespace.yaml` | `llm-data-intelligence` namespace. |
-| `k8s/configmap.yaml` | Non-secret config (environment, feature flags, rate limit). |
+| `k8s/configmap.yaml` | Non-secret config (environment, feature flags, rate limit, cache/queue backends). (#158) |
 | `k8s/secret.yaml` | Secret **template** — `REPLACE_ME` placeholders only. |
 | `k8s/deployment.yaml` | 1 replica, probes on `/health`, resources, non-root security context. |
+| `k8s/redis-deployment.yaml` | Redis 1 replica, `redis-cli ping` probes, AOF volume, non-root uid 999. (#158) |
+| `k8s/redis-service.yaml` | ClusterIP service (internal only). (#158) |
+| `k8s/redis-pvc.yaml` | 1Gi persistent volume claim for the AOF. (#158) |
 | `k8s/service.yaml` | ClusterIP service (internal only). |
 | `src/deployment/drift.py` | Declared-vs-observed drift detection + report. |
 | `scripts/validate_iac.py` | Structure + secrets gate, run locally and in CI. |

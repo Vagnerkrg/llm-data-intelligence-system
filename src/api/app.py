@@ -15,9 +15,13 @@ from src.api.exceptions import APIException
 from src.api.health import router as health_router
 from src.api.routes import router
 from src.api.routes_capacity import router as capacity_router
+from src.api.routes_performance import router as performance_router
+from src.api.routes_async import router as async_router
+from src.api.routes_observability import (
+    router as observability_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.core.exceptions import ApplicationException
-
 
 app = FastAPI(
     title="LLM Data Intelligence System",
@@ -63,6 +67,12 @@ app.include_router(
     router,
 )
 
+# V1.32 (#158): async processing routes (cache/queue/workers).
+# Reads accept the read-only key; state changes need execute scope.
+app.include_router(
+    async_router,
+)
+
 # V1.32 (#153): the health router existed but was never included in the
 # secured app (dead code found by the V1.29 audit). Containers and
 # Kubernetes probes need a public liveness endpoint, so GET /health is
@@ -76,4 +86,19 @@ app.include_router(
 # V1.32 (#150): capacity planning & auto-scaling routes.
 app.include_router(
     capacity_router,
+)
+# V1.32 (#151): performance engineering routes — load runs, gates,
+# baselines, alerts, reports and the dashboard. Reads accept the
+# read-only key; running a scenario or changing state needs the
+# execute scope. The API only runs the in-process ``noop`` target;
+# HTTP targets belong to ``scripts/run_load_test.py``.
+app.include_router(
+    performance_router,
+)
+# V1.32 (#159): observability routes — Prometheus metrics, readiness
+# and the observability API (SLOs, alerts, dashboards, cost).
+# /ready stays public like /health; every other observability
+# endpoint requires an API key (read scope is enough).
+app.include_router(
+    observability_router,
 )

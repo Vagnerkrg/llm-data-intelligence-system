@@ -1,4 +1,4 @@
-from src.embeddings.local_embedding import LocalEmbeddingGenerator
+from src.embeddings.factory import create_embedding_generator
 from src.index.vector_index import VectorIndex
 from src.llm.llm_factory import LLMFactory
 from src.rag.prompt_templates import RAGPromptTemplate
@@ -40,9 +40,15 @@ class RAGQueryEngine:
     LLM
     """
 
-    def __init__(self, vector_index_path="models/vector_index.pkl"):
+    def __init__(
+        self, vector_index_path="models/vector_index.pkl", embedding_generator=None
+    ):
 
-        self.embedding_generator = LocalEmbeddingGenerator()
+        self.embedding_generator = (
+            embedding_generator
+            if embedding_generator
+            else create_embedding_generator()
+        )
 
         self.vector_index = VectorIndex(vector_index_path)
 
