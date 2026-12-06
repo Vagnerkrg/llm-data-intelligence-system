@@ -18,3 +18,10 @@ data:
   LLM_FEATURE_FLAGS: "rate_limiting=true,audit_logging=true"
   LLM_API_KEY_RATE_LIMIT_PER_MINUTE: "60"
   PORT: "8000"
+  # V1.32 (#158) — cache/queue. Memory backends by default; set to
+  # "redis" to use the in-cluster Redis service (LLM_REDIS_URL).
+  LLM_CACHE_BACKEND: "memory"
+  LLM_QUEUE_BACKEND: "memory"
+  LLM_REDIS_URL: "redis://llm-data-intelligence-redis:6379/0"
+  LLM_WORKER_COUNT: "1"
+  LLM_QUEUE_MAX_DEPTH: "1000"

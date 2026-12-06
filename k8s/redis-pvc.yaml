@@ -1,0 +1,20 @@
+# V1.32 (#158) — Redis PersistentVolumeClaim (provider-neutral).
+#
+# 1Gi for the append-only file. No storage class is named, so the
+# cluster default applies — the manifest stays provider-neutral.
+# Deleting this claim deletes the queue/cache data with it; that is
+# a deliberate operator action, not something a deploy does.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: llm-data-intelligence-redis-data
+  namespace: llm-data-intelligence
+  labels:
+    app.kubernetes.io/name: llm-data-intelligence-redis
+    app.kubernetes.io/part-of: llm-data-intelligence-system
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

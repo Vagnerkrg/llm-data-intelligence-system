@@ -65,6 +65,20 @@ ENV_VAR_GROQ_API_KEY = "GROQ_API_KEY"
 ENV_VAR_RATE_LIMIT_PER_MINUTE = "LLM_API_KEY_RATE_LIMIT_PER_MINUTE"
 ENV_VAR_FEATURE_FLAGS = "LLM_FEATURE_FLAGS"
 
+# V1.32 (#158) — cache/queue configuration (see
+# docs/adr/ADR-019-005-cache-queue-async-processing.md). Backends are
+# "memory" (default, zero infrastructure) or "redis" (local Redis
+# container). The Redis URL may carry a password; it is never
+# reported in clear text (see config_report).
+ENV_VAR_CACHE_BACKEND = "LLM_CACHE_BACKEND"
+ENV_VAR_QUEUE_BACKEND = "LLM_QUEUE_BACKEND"
+ENV_VAR_REDIS_URL = "LLM_REDIS_URL"
+ENV_VAR_CACHE_DEFAULT_TTL_SECONDS = "LLM_CACHE_DEFAULT_TTL_SECONDS"
+ENV_VAR_CACHE_MAX_ENTRIES = "LLM_CACHE_MAX_ENTRIES"
+ENV_VAR_WORKER_COUNT = "LLM_WORKER_COUNT"
+ENV_VAR_QUEUE_MAX_DEPTH = "LLM_QUEUE_MAX_DEPTH"
+ENV_VAR_JOB_MAX_RETRIES = "LLM_JOB_MAX_RETRIES"
+
 DEFAULT_RATE_LIMIT_PER_MINUTE = 60
 
 # Values that mean "no real secret was configured" (placeholders shipped
@@ -153,6 +167,15 @@ class RuntimeConfig:
     feature_flags: dict[str, bool] = field(
         default_factory=lambda: {flag: True for flag in KNOWN_FEATURE_FLAGS}
     )
+    # V1.32 (#158) — cache/queue. Defaults are the local, free ones.
+    cache_backend: str = "memory"
+    queue_backend: str = "memory"
+    redis_url: str = "redis://localhost:6379/0"
+    cache_default_ttl_seconds: int = 300
+    cache_max_entries: int = 1000
+    worker_count: int = 1
+    queue_max_depth: int = 1000
+    job_max_retries: int = 3
 
     def is_feature_enabled(self, flag: str) -> bool:
         """True when ``flag`` is enabled (unknown flags default to enabled)."""
@@ -223,6 +246,31 @@ def load_runtime_config(env: Mapping[str, str] | None = None) -> RuntimeConfig:
             default=DEFAULT_RATE_LIMIT_PER_MINUTE,
         ),
         feature_flags=_parse_feature_flags(source.get(ENV_VAR_FEATURE_FLAGS)),
+        # V1.32 (#158) — cache/queue. Unknown backend names fall back
+        # to the safe default in validation; numbers fall back too.
+        cache_backend=(
+            source.get(ENV_VAR_CACHE_BACKEND) or "memory"
+        ).strip().lower(),
+        queue_backend=(
+            source.get(ENV_VAR_QUEUE_BACKEND) or "memory"
+        ).strip().lower(),
+        redis_url=(source.get(ENV_VAR_REDIS_URL) or "").strip()
+        or "redis://localhost:6379/0",
+        cache_default_ttl_seconds=_parse_int(
+            source.get(ENV_VAR_CACHE_DEFAULT_TTL_SECONDS), default=300
+        ),
+        cache_max_entries=_parse_int(
+            source.get(ENV_VAR_CACHE_MAX_ENTRIES), default=1000
+        ),
+        worker_count=_parse_int(
+            source.get(ENV_VAR_WORKER_COUNT), default=1
+        ),
+        queue_max_depth=_parse_int(
+            source.get(ENV_VAR_QUEUE_MAX_DEPTH), default=1000
+        ),
+        job_max_retries=_parse_int(
+            source.get(ENV_VAR_JOB_MAX_RETRIES), default=3
+        ),
     )
 
 
@@ -294,6 +342,28 @@ def validate_runtime_config(config: RuntimeConfig) -> list[str]:
             f"got {config.rate_limit_per_minute}"
         )
 
+    # V1.32 (#158) — cache/queue configuration (delegates to the
+    # validated CacheConfig/QueueConfig contracts in src.cache.config).
+    from src.cache.config import CacheConfig, QueueConfig
+
+    violations.extend(
+        CacheConfig(
+            backend=config.cache_backend,
+            redis_url=config.redis_url,
+            default_ttl_seconds=config.cache_default_ttl_seconds,
+            max_entries=config.cache_max_entries,
+        ).validate()
+    )
+    violations.extend(
+        QueueConfig(
+            backend=config.queue_backend,
+            redis_url=config.redis_url,
+            worker_count=config.worker_count,
+            max_depth=config.queue_max_depth,
+            default_max_retries=config.job_max_retries,
+        ).validate()
+    )
+
     return violations
 
 
@@ -319,6 +389,13 @@ def config_report(config: RuntimeConfig) -> dict[str, object]:
         "groq_api_key_set": _is_real_secret(config.groq_api_key),
         "rate_limit_per_minute": config.rate_limit_per_minute,
         "feature_flags": dict(config.feature_flags),
+        # V1.32 (#158) — cache/queue facts only. The Redis URL is
+        # never reported (it may carry a password); only "set" is.
+        "cache_backend": config.cache_backend,
+        "queue_backend": config.queue_backend,
+        "redis_url_set": bool(config.redis_url),
+        "worker_count": config.worker_count,
+        "queue_max_depth": config.queue_max_depth,
         "violations": validate_runtime_config(config),
     }
 
