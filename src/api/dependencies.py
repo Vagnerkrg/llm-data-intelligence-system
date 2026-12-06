@@ -80,6 +80,15 @@ def get_learning_evolution_service() -> LearningEvolutionApplicationService:
 
 
 @lru_cache
+def get_capacity_platform() -> "CapacityPlatform":
+    """Return the capacity planning platform singleton (V1.32 #150)."""
+    from src.capacity.config import load_capacity_config
+    from src.capacity.platform import CapacityPlatform
+
+    return CapacityPlatform(load_capacity_config())
+  
+@lru_cache
+
 def get_performance_platform() -> "PerformancePlatform":
     """Return the performance engineering platform singleton.
 

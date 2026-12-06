@@ -14,6 +14,7 @@ from src.api.error_handlers import (
 from src.api.exceptions import APIException
 from src.api.health import router as health_router
 from src.api.routes import router
+from src.api.routes_capacity import router as capacity_router
 from src.api.routes_performance import router as performance_router
 from src.api.routes_async import router as async_router
 from src.api.routes_observability import (
@@ -82,6 +83,10 @@ app.include_router(
     health_router,
 )
 
+# V1.32 (#150): capacity planning & auto-scaling routes.
+app.include_router(
+    capacity_router,
+)
 # V1.32 (#151): performance engineering routes — load runs, gates,
 # baselines, alerts, reports and the dashboard. Reads accept the
 # read-only key; running a scenario or changing state needs the
