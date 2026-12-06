@@ -7,6 +7,9 @@ hand against a local instance. Uses only the standard library.
 Checks, in order:
 
 1. GET /health returns 200 with status "healthy" (the app is up).
+   The script waits for readiness first: it polls /health for up to
+   5 minutes (30 attempts x 10s), because a freshly started container
+   may still be loading the embedding model at startup.
 2. GET /openapi.json returns 200 (the app serves its contract).
 3. POST /api/v1/ask without an API key returns 401 (key configured)
    or 503 (no key configured) — either way the auth gate is live.
@@ -31,10 +34,20 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
 DEFAULT_URL = "http://localhost:8000"
+
+# Readiness wait for the first /health check. A freshly started
+# container may still be loading the embedding model at startup
+# (model download + torch import on a cold container), so the first
+# request right after `docker run` would otherwise hit an app that
+# is not listening yet and fail with a connection reset.
+# 30 attempts x 10s = up to 5 minutes of waiting.
+HEALTH_ATTEMPTS = 30
+HEALTH_INTERVAL_S = 10.0
 
 
 def _request(
@@ -58,6 +71,32 @@ def _request(
         return exc.code, parsed
     except urllib.error.URLError as exc:
         return 0, {"error": f"connection failed: {exc.reason}"}
+    except OSError as exc:
+        # ConnectionResetError / TimeoutError / ConnectionRefusedError
+        # escape urlopen unwrapped (URLError only wraps failures while
+        # connecting). This is what a container that accepted the TCP
+        # connection and then closed it — e.g. an app still starting —
+        # looks like: ConnectionResetError [Errno 104].
+        return 0, {"error": f"connection failed: {exc}"}
+
+
+def wait_for_health(base_url: str) -> bool:
+    """Poll GET /health until the app reports healthy.
+
+    Returns True as soon as the app is ready. Returns False after
+    HEALTH_ATTEMPTS x HEALTH_INTERVAL_S without a healthy response.
+    """
+    for attempt in range(1, HEALTH_ATTEMPTS + 1):
+        status, body = _request("GET", f"{base_url}/health")
+        if status == 200 and body.get("status") == "healthy":
+            return True
+        print(
+            f"  waiting for app readiness "
+            f"({attempt}/{HEALTH_ATTEMPTS}): GET /health -> {status}"
+        )
+        if attempt < HEALTH_ATTEMPTS:
+            time.sleep(HEALTH_INTERVAL_S)
+    return False
 
 
 def run_smoke_tests(
@@ -75,12 +114,19 @@ def run_smoke_tests(
         else:
             failed += 1
 
-    status, body = _request("GET", f"{base_url}/health")
-    check(
-        "health",
-        status == 200 and body.get("status") == "healthy",
-        f"GET /health -> {status}",
-    )
+    if wait_for_health(base_url):
+        check("health", True, "GET /health -> 200 (healthy)")
+    else:
+        # The app never became ready: fail fast with a clear message
+        # instead of running the remaining checks against a dead app
+        # (they would all fail with connection errors).
+        check(
+            "health",
+            False,
+            "application did not become ready in time "
+            f"({HEALTH_ATTEMPTS} attempts x {HEALTH_INTERVAL_S}s)",
+        )
+        return passed, failed
 
     status, _ = _request("GET", f"{base_url}/openapi.json")
     check("openapi", status == 200, f"GET /openapi.json -> {status}")
