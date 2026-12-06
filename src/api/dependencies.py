@@ -67,3 +67,12 @@ def get_memory_knowledge_service() -> MemoryKnowledgeApplicationService:
 def get_learning_evolution_service() -> LearningEvolutionApplicationService:
     """Return the Learning and Evolution application service."""
     return LearningEvolutionApplicationService()
+
+
+@lru_cache
+def get_capacity_platform() -> "CapacityPlatform":
+    """Return the capacity planning platform singleton (V1.32 #150)."""
+    from src.capacity.config import load_capacity_config
+    from src.capacity.platform import CapacityPlatform
+
+    return CapacityPlatform(load_capacity_config())

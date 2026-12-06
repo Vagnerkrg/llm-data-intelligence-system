@@ -14,6 +14,7 @@ from src.api.error_handlers import (
 from src.api.exceptions import APIException
 from src.api.health import router as health_router
 from src.api.routes import router
+from src.api.routes_capacity import router as capacity_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.core.exceptions import ApplicationException
 
@@ -70,4 +71,9 @@ app.include_router(
 # like every health endpoint.
 app.include_router(
     health_router,
+)
+
+# V1.32 (#150): capacity planning & auto-scaling routes.
+app.include_router(
+    capacity_router,
 )
