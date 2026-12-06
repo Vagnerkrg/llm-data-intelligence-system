@@ -14,9 +14,9 @@ from src.api.error_handlers import (
 from src.api.exceptions import APIException
 from src.api.health import router as health_router
 from src.api.routes import router
+from src.api.routes_performance import router as performance_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.core.exceptions import ApplicationException
-
 
 app = FastAPI(
     title="LLM Data Intelligence System",
@@ -70,4 +70,13 @@ app.include_router(
 # like every health endpoint.
 app.include_router(
     health_router,
+)
+
+# V1.32 (#151): performance engineering routes — load runs, gates,
+# baselines, alerts, reports and the dashboard. Reads accept the
+# read-only key; running a scenario or changing state needs the
+# execute scope. The API only runs the in-process ``noop`` target;
+# HTTP targets belong to ``scripts/run_load_test.py``.
+app.include_router(
+    performance_router,
 )

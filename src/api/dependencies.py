@@ -67,3 +67,18 @@ def get_memory_knowledge_service() -> MemoryKnowledgeApplicationService:
 def get_learning_evolution_service() -> LearningEvolutionApplicationService:
     """Return the Learning and Evolution application service."""
     return LearningEvolutionApplicationService()
+
+
+@lru_cache
+def get_performance_platform() -> "PerformancePlatform":
+    """Return the performance engineering platform singleton.
+
+    Built from the performance configuration (V1.32 #151). Runs
+    are kept in memory; the CLI (``scripts/run_load_test.py``)
+    persists them to the data directory. The platform never
+    invents data it does not have.
+    """
+    from src.performance.config import load_performance_config
+    from src.performance.platform import PerformancePlatform
+
+    return PerformancePlatform(load_performance_config())
