@@ -1012,7 +1012,10 @@ Dockerfile, Compose, Kubernetes manifests, drift detection and the
 IaC validation gate (ADR-019-002); #154 CI/CD pipeline — lint, test,
 security and IaC gates, one artifact per commit, staged deploys with
 a production approval gate, smoke tests and post-deploy validation
-(ADR-019-003); #159 cloud observability — SLOs and error budgets,
+(ADR-019-003); #151 performance engineering & load testing — harness,
+scenarios, baselines, gates, alerts, bottlenecks, reports and
+dashboard (ADR-019-006);
+#159 cloud observability — SLOs and error budgets,
 13 alert rules with suppression and incident correlation, Prometheus
 metrics (`GET /metrics`), readiness (`GET /ready`), 10 dashboards as
 code with Grafana export, cost accounting with budget alerts,
