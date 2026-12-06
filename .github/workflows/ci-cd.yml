@@ -7,12 +7,20 @@
 # Rules enforced by this pipeline (see ADR-019-003):
 # - One artifact per commit: the image is built once, tagged with the
 #   commit SHA, and the same tag is promoted through every stage.
+# - The built image is pushed to GHCR after the smoke test
+#   (ghcr.io/vagnerkrg/llm-data-intelligence-system, free for public
+#   repositories). Runners are ephemeral and never share a local
+#   image, so the deploy jobs pull that same tag from GHCR instead of
+#   expecting it to exist on their runner.
 # - Production deploys only with a GitHub environment approval
 #   (configure it in the repository settings for the `production`
 #   environment) plus the --confirm-production flag in the job.
 # - Secrets never appear in the pipeline: staging/production secrets
 #   come from GitHub Secrets; the fail-closed config gate aborts a
-#   deploy when they are missing.
+#   deploy when they are missing. Deploy jobs build the Compose
+#   `.env` file from `.env.example` with scripts/ci_write_env.py
+#   (secret values come from the job env, never from the repo); the
+#   file is gitignored and never uploaded as an artifact.
 #
 # Notes on what runs where:
 # - GitHub-hosted runners are ephemeral: the deploy jobs validate the
@@ -42,9 +50,11 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 env:
   IMAGE_NAME: llm-data-intelligence-system
+  GHCR_IMAGE: ghcr.io/vagnerkrg/llm-data-intelligence-system
 
 jobs:
   lint:
@@ -130,6 +140,20 @@ jobs:
             "${IMAGE_NAME}:${GITHUB_SHA}"
           python scripts/smoke_test.py --url http://localhost:8000
           docker rm -f llm-smoke
+      # Only a smoke-verified image reaches the registry: the deploy
+      # jobs run on different runners and pull this same tag from GHCR.
+      - name: Tag image for GHCR
+        run: |
+          docker tag "${IMAGE_NAME}:${GITHUB_SHA}" "${GHCR_IMAGE}:${GITHUB_SHA}"
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push image to GHCR (same artifact the deploys pull)
+        run: |
+          docker push "${GHCR_IMAGE}:${GITHUB_SHA}"
 
   smoke:
     name: Smoke tests (TestClient)
@@ -163,11 +187,19 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+      - name: Log in to GHCR (pull the promoted image)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare .env for Compose
+        run: python scripts/ci_write_env.py
       - name: Deploy to development
         run: |
           python scripts/deploy.py \
             --environment development \
-            --image "${IMAGE_NAME}:${GITHUB_SHA}" \
+            --image "${GHCR_IMAGE}:${GITHUB_SHA}" \
             --record-file promotions.json
       - name: Upload promotion log
         uses: actions/upload-artifact@v4
@@ -195,11 +227,19 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: promotions-development
+      - name: Log in to GHCR (pull the promoted image)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare .env for Compose
+        run: python scripts/ci_write_env.py
       - name: Deploy to testing
         run: |
           python scripts/deploy.py \
             --environment testing \
-            --image "${IMAGE_NAME}:${GITHUB_SHA}" \
+            --image "${GHCR_IMAGE}:${GITHUB_SHA}" \
             --record-file promotions.json
       - name: Upload promotion log
         uses: actions/upload-artifact@v4
@@ -230,11 +270,19 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: promotions-testing
+      - name: Log in to GHCR (pull the promoted image)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare .env for Compose
+        run: python scripts/ci_write_env.py
       - name: Deploy to staging
         run: |
           python scripts/deploy.py \
             --environment staging \
-            --image "${IMAGE_NAME}:${GITHUB_SHA}" \
+            --image "${GHCR_IMAGE}:${GITHUB_SHA}" \
             --record-file promotions.json
       - name: Upload promotion log
         uses: actions/upload-artifact@v4
@@ -268,11 +316,19 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: promotions-staging
+      - name: Log in to GHCR (pull the promoted image)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare .env for Compose
+        run: python scripts/ci_write_env.py
       - name: Deploy to production
         run: |
           python scripts/deploy.py \
             --environment production \
-            --image "${IMAGE_NAME}:${GITHUB_SHA}" \
+            --image "${GHCR_IMAGE}:${GITHUB_SHA}" \
             --confirm-production \
             --record-file promotions.json
       - name: Upload promotion log
