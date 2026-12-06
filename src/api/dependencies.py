@@ -93,7 +93,7 @@ def get_performance_platform() -> "PerformancePlatform":
 
     return PerformancePlatform(load_performance_config())
   
-  @lru_cache
+@lru_cache
   
 def get_async_platform() -> "AsyncProcessingPlatform":
     """Return the async processing platform singleton.
