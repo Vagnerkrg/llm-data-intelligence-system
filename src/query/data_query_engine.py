@@ -1,4 +1,4 @@
-from src.embeddings.local_embedding import LocalEmbeddingGenerator
+from src.embeddings.factory import create_embedding_generator
 from src.index.vector_index import VectorIndex
 from src.query.query_router import QueryRouter
 
@@ -17,7 +17,7 @@ class DataQueryEngine:
     def __init__(self, embedding_generator=None, vector_index=None, router=None):
 
         self.embedding_generator = (
-            embedding_generator if embedding_generator else LocalEmbeddingGenerator()
+            embedding_generator if embedding_generator else create_embedding_generator()
         )
 
         self.vector_index = vector_index if vector_index else VectorIndex()

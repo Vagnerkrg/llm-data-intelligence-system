@@ -2,9 +2,13 @@
 
 > ADR: [ADR-019-003](../adr/ADR-019-003-cicd-pipeline.md)
 > Workflow: [.github/workflows/ci-cd.yml](../../.github/workflows/ci-cd.yml)
-> Status: pipeline shipped. Production target and artifact registry
-> are blocked on the cloud provider choice (decision pending with
-> the project owner).
+> Status: pipeline shipped. The artifact registry is GHCR
+> (`ghcr.io/vagnerkrg/llm-data-intelligence-system`, free for public
+> repositories) — the build job pushes the smoke-verified image there
+> and the deploy jobs pull that same tag, because GitHub-hosted
+> runners are ephemeral and never share a local image. The production
+> target (a persistent environment) is still blocked on the cloud
+> provider choice (decision pending with the project owner).
 
 ## Pipeline
 
@@ -20,9 +24,9 @@ lint → test → security + IaC validation → build → smoke
 | `test` | Full suite: `pytest tests -q`. |
 | `security` | IaC secrets gate (blocking) + `pip-audit` (advisory until the first baseline triage). |
 | `iac-validate` | `python scripts/validate_iac.py` (structure, probes, resources, no literal secrets). |
-| `build` | `docker build` once, tagged with the commit SHA; smoke-tests the built image (`scripts/smoke_test.py`). |
+| `build` | `docker build` once, tagged with the commit SHA; smoke-tests the built image (`scripts/smoke_test.py`); pushes the smoke-verified image to GHCR (`ghcr.io/vagnerkrg/llm-data-intelligence-system:<sha>`). |
 | `smoke` | `tests/test_deployment/test_smoke.py` (TestClient, no server needed). |
-| `deploy-*` | `scripts/deploy.py` per environment, with the promotion log passed between jobs as an artifact. |
+| `deploy-*` | `scripts/deploy.py` per environment, with the promotion log passed between jobs as an artifact. Each deploy job logs in to GHCR, builds the Compose `.env` file with `scripts/ci_write_env.py` (placeholders from `.env.example`, secret values from the job env), and pulls the promoted image tag from GHCR. |
 
 ## Promotion model
 
@@ -48,9 +52,18 @@ Rollback restores the previous promotion — never a rebuild.
 2. Runs the fail-closed config gate for the target environment.
 3. Records the promotion.
 4. Deploys with `docker compose up -d` using the artifact tag.
-5. Waits for GET /health, then runs the post-deployment validation.
+5. Waits for GET /health (up to 300 s, `--health-timeout`), then
+   runs the post-deployment validation.
 
-Secrets come from GitHub Secrets (staging/production). On
+Secrets come from GitHub Secrets (staging/production). The deploy
+job writes them into the Compose `.env` file with
+`scripts/ci_write_env.py` before running `deploy.py` — the
+container entrypoint runs the strict config gate, so without the
+real keys in `.env` a staging/production container would fail at
+startup. The script overrides only the three secret keys
+(`LLM_API_KEY`, `LLM_API_KEY_READONLY`, `GROQ_API_KEY`) and never
+prints their values; every other line is copied verbatim from
+`.env.example`, so a local `.env` is never clobbered. On
 GitHub-hosted runners the deploy validates the procedure against
 the runner's Docker host; the stack is torn down with the runner.
 A persistent environment needs a self-hosted runner or a provider

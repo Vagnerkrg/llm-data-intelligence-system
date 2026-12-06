@@ -4,7 +4,7 @@ import pandas as pd
 
 from src.data.document_builder import DocumentBuilder
 from src.data.summary_builder import SummaryBuilder
-from src.embeddings.local_embedding import LocalEmbeddingGenerator
+from src.embeddings.factory import create_embedding_generator
 from src.index.vector_index import VectorIndex
 
 
@@ -14,7 +14,7 @@ class BuildIndex:
     using semantic documents, summaries and metadata.
     """
 
-    def __init__(self, data_path="data/processed"):
+    def __init__(self, data_path="data/processed", embedding_generator=None):
 
         self.data_path = Path(data_path)
 
@@ -22,7 +22,11 @@ class BuildIndex:
 
         self.summary_builder = SummaryBuilder()
 
-        self.embedding_generator = LocalEmbeddingGenerator()
+        self.embedding_generator = (
+            embedding_generator
+            if embedding_generator
+            else create_embedding_generator()
+        )
 
         self.vector_index = VectorIndex()
 
