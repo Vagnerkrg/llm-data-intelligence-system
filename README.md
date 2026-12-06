@@ -1017,7 +1017,11 @@ a production approval gate, smoke tests and post-deploy validation
 metrics (`GET /metrics`), readiness (`GET /ready`), 10 dashboards as
 code with Grafana export, cost accounting with budget alerts,
 retention and backup, release monitoring with regression detection
-(ADR-019-004). Issues #150–#164 track the milestone.
+(ADR-019-004); #158 cache, queue & asynchronous processing —
+in-memory backends by default, local Redis container when configured,
+workers with retry/DLQ/backpressure/idempotency, alerts, reports and
+the `/api/v1/async/*` API (ADR-019-005). Issues #150–#164 track the
+milestone.
 No budget for paid cloud — the track ships free, provider-neutral
 infrastructure first (containers, Compose and Kubernetes manifests
 that run on any provider); paid managed services only after the
@@ -1508,7 +1512,8 @@ Planned focus:
 Implementation started: #155 runtime configuration & secrets
 management (ADR-019-001); #153 infrastructure as code (ADR-019-002);
 #154 CI/CD pipeline (ADR-019-003); #159 cloud observability
-(ADR-019-004). No budget for paid cloud — the track ships
+(ADR-019-004); #158 cache, queue & asynchronous processing
+(ADR-019-005). No budget for paid cloud — the track ships
 free, provider-neutral infrastructure first; paid managed services
 only after the product is ready and working. Issues #150–#164 track
 the milestone.

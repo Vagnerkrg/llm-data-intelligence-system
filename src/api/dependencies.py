@@ -77,3 +77,35 @@ def get_memory_knowledge_service() -> MemoryKnowledgeApplicationService:
 def get_learning_evolution_service() -> LearningEvolutionApplicationService:
     """Return the Learning and Evolution application service."""
     return LearningEvolutionApplicationService()
+
+
+@lru_cache
+def get_async_platform() -> "AsyncProcessingPlatform":
+    """Return the async processing platform singleton.
+
+    Built from the runtime configuration (V1.32 #158). Workers are
+    created but not started — the API only enqueues and observes;
+    workers run as a separate process (``scripts/run_worker.py``).
+    A Redis backend that cannot be reached fails here, at first use,
+    with a clear error instead of serving half-working endpoints.
+    """
+    from src.cache.config import CacheConfig, QueueConfig
+    from src.config.runtime import load_runtime_config
+    from src.queue.platform import AsyncProcessingPlatform
+
+    runtime = load_runtime_config()
+    return AsyncProcessingPlatform.from_configs(
+        CacheConfig(
+            backend=runtime.cache_backend,
+            redis_url=runtime.redis_url,
+            default_ttl_seconds=runtime.cache_default_ttl_seconds,
+            max_entries=runtime.cache_max_entries,
+        ),
+        QueueConfig(
+            backend=runtime.queue_backend,
+            redis_url=runtime.redis_url,
+            worker_count=runtime.worker_count,
+            max_depth=runtime.queue_max_depth,
+            default_max_retries=runtime.job_max_retries,
+        ),
+    )
