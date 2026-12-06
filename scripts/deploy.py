@@ -12,7 +12,11 @@ Steps, in order:
    environment approval configured in the workflow).
 2. Run the fail-closed config gate (``python -m src.config.runtime
    --strict``) with the target environment — a misconfigured deploy
-   aborts before anything starts.
+   aborts before anything starts. For staging, a missing LLM_API_KEY
+   is replaced by a one-run ephemeral key, also written to the
+   Compose ``.env`` so the container's own gate sees it (CI staging
+   is disposable and no real key is stored in GitHub); production
+   still requires a real key and never generates one.
 3. Record the promotion (same artifact through the chain
    development → testing → staging → production; skipping a stage or
    promoting a different artifact is refused).
@@ -40,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -49,6 +54,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.config.runtime import _is_real_secret  # noqa: E402
 from src.deployment.notifications import (  # noqa: E402
     EVENT_DEPLOYMENT_COMPLETED,
     EVENT_DEPLOYMENT_FAILED,
@@ -64,9 +70,11 @@ from src.deployment.promotion import (  # noqa: E402
 from scripts.post_deploy_validate import (  # noqa: E402
     collect_snapshot,
 )
+from scripts.ci_write_env import _KEY_VALUE_RE  # noqa: E402
 from src.deployment.post_deploy import validate_post_deploy  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+ENV_FILE = REPO_ROOT / ".env"
 DEFAULT_PORT = 8000
 
 
@@ -78,8 +86,25 @@ def _run(command: list[str], env: dict[str, str], dry_run: bool) -> int:
     return result.returncode
 
 
-def _wait_for_health(base_url: str, timeout_seconds: int = 60) -> bool:
+def _wait_for_health(base_url: str, timeout_seconds: int = 300) -> bool:
+    """Poll GET /health until it answers 200 or the timeout expires.
+
+    The default (300 s) matches the container smoke test
+    (``scripts/smoke_test.py`` waits up to 5 minutes): on a cold
+    runner the image pull and the first start take a while, and a
+    60 s wait gave up on healthy containers.
+
+    Connection errors are "not ready yet", not fatal. A freshly
+    started container may accept the TCP connection and then close
+    it while the app is still loading, which surfaces as
+    ``ConnectionResetError`` escaping ``urlopen`` unwrapped
+    (``URLError`` only wraps failures raised while connecting) — the
+    same failure ``scripts/smoke_test.py`` already handles. Retrying
+    until the deadline is what lets the deploy survive a slow start
+    instead of dying on the first probe.
+    """
     deadline = time.monotonic() + timeout_seconds
+    last_error: str | None = None
     while time.monotonic() < deadline:
         try:
             with urllib.request.urlopen(
@@ -87,10 +112,80 @@ def _wait_for_health(base_url: str, timeout_seconds: int = 60) -> bool:
             ) as response:
                 if response.status == 200:
                     return True
-        except (urllib.error.URLError, TimeoutError):
-            pass
+        except (urllib.error.URLError, OSError) as exc:
+            # ConnectionResetError / ConnectionRefusedError / timeout:
+            # the app is not listening yet — retry until the deadline.
+            # (TimeoutError is an OSError, so it stays covered.)
+            last_error = str(exc)
         time.sleep(2)
+    if last_error:
+        print(f"  health check failed: last error: {last_error}")
     return False
+
+
+def _record_ephemeral_key_in_env_file(key: str) -> bool:
+    """Write the ephemeral staging key into the Compose ``.env`` file.
+
+    The ``api`` container reads its environment from ``.env``
+    (docker-compose ``env_file``), not from this process, and its
+    entrypoint re-runs the strict gate — so a key minted only in
+    ``os.environ`` would still leave the placeholder that
+    ``scripts/ci_write_env.py`` wrote, the container would exit
+    before serving, and the deploy would time out on /health.
+
+    Only the ``LLM_API_KEY`` line is touched; every other line is
+    preserved verbatim, in the same format ``ci_write_env.py``
+    writes. Returns True when the file was updated, False when
+    ``.env`` does not exist — the caller warns (without the key)
+    and continues, so ``docker compose up`` surfaces the real
+    problem.
+    """
+    if not ENV_FILE.is_file():
+        return False
+    lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
+    for index, line in enumerate(lines):
+        match = _KEY_VALUE_RE.match(line)
+        if match is not None and match.group(2) == "LLM_API_KEY":
+            lines[index] = f"{match.group(1)}LLM_API_KEY={key}"
+            break
+    else:
+        lines.append(f"LLM_API_KEY={key}")
+    content = "\n".join(lines)
+    if content:
+        content += "\n"
+    ENV_FILE.write_text(content, encoding="utf-8")
+    return True
+
+
+def _record_debug_false_in_env_file() -> bool:
+    """Write ``DEBUG=false`` into the Compose ``.env`` file.
+
+    Staging is a strict environment: the container's own gate
+    rejects ``DEBUG=true`` (exposes tracebacks and interactive
+    docs), and the ``.env`` prepared by ``scripts/ci_write_env.py``
+    copies ``DEBUG=true`` from ``.env.example``. The container
+    reads ``.env``, not this process, so staging deploys must set
+    ``DEBUG=false`` there before ``docker compose up`` — otherwise
+    the container exits before serving and the health wait times
+    out. Only the ``DEBUG`` line is touched (appended when absent);
+    every other line is preserved verbatim. Returns True when the
+    file was updated, False when ``.env`` does not exist.
+    """
+    if not ENV_FILE.is_file():
+        return False
+    lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
+    for index, line in enumerate(lines):
+        match = _KEY_VALUE_RE.match(line)
+        if match is not None and match.group(2) == "DEBUG":
+            lines[index] = f"{match.group(1)}DEBUG=false"
+            break
+    else:
+        lines.append("DEBUG=false")
+    content = "\n".join(lines)
+    if content:
+        content += "\n"
+    ENV_FILE.write_text(content, encoding="utf-8")
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -129,6 +224,12 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=DEFAULT_PORT,
         help="local port the API listens on",
+    )
+    parser.add_argument(
+        "--health-timeout",
+        type=int,
+        default=300,
+        help="seconds to wait for GET /health (default: 300)",
     )
     parser.add_argument(
         "--dry-run",
@@ -175,6 +276,23 @@ def main(argv: list[str] | None = None) -> int:
     # 1. Fail-closed config gate for the target environment.
     env = dict(os.environ)
     env["ENVIRONMENT"] = args.environment
+    ephemeral_key: str | None = None
+    if args.environment == "staging" and not _is_real_secret(env.get("LLM_API_KEY")):
+        # Ephemeral staging key (Vagner's decision, 2026-12-06): the
+        # strict gate requires a real LLM_API_KEY in staging, but no
+        # real key is configured for CI and none is stored in GitHub.
+        # CI staging is an ephemeral deploy-validation environment
+        # (the runner is torn down afterwards), so mint a one-run
+        # key for this deploy only. It is never printed. Production
+        # stays fail-closed: it still requires a real LLM_API_KEY
+        # (and GROQ_API_KEY) and never generates one. The key is
+        # also written to the Compose `.env` before `docker compose
+        # up` (see step 3), because the container reads `.env`, not
+        # this process's environment.
+        ephemeral_key = secrets.token_urlsafe(32)
+        os.environ["LLM_API_KEY"] = ephemeral_key
+        env["LLM_API_KEY"] = ephemeral_key
+        print("staging: generated an ephemeral LLM_API_KEY for this run only")
     print("running the fail-closed config gate:")
     gate = subprocess.run(
         [sys.executable, "-m", "src.config.runtime", "--strict"],
@@ -216,6 +334,34 @@ def main(argv: list[str] | None = None) -> int:
             {"actor": actor},
         )
 
+    # The api container reads its environment from `.env`
+    # (docker-compose `env_file`), not from this process — a staging
+    # ephemeral key must land there too, or the container's own
+    # strict gate (docker/entrypoint.sh) rejects the placeholder
+    # ci_write_env.py left and exits before serving, timing out the
+    # health wait below. Skipped on dry runs, like the promotion
+    # log save above: a dry run mutates nothing.
+    if ephemeral_key is not None and not args.dry_run:
+        if not _record_ephemeral_key_in_env_file(ephemeral_key):
+            print(
+                "warning: .env not found; the ephemeral staging key "
+                "was not written to it — docker compose up will "
+                "surface the real problem"
+            )
+
+    # Staging is strict: the container's gate rejects DEBUG=true,
+    # which ci_write_env.py copies from .env.example into the
+    # Compose `.env` the container actually reads. Force
+    # DEBUG=false there before `docker compose up` (staging only;
+    # production keeps failing closed on its real configuration).
+    if args.environment == "staging" and not args.dry_run:
+        if not _record_debug_false_in_env_file():
+            print(
+                "warning: .env not found; DEBUG=false was not "
+                "written to it — docker compose up will surface "
+                "the real problem"
+            )
+
     # 3. Deploy with Compose, using the artifact tag.
     compose_env = dict(env)
     compose_env["LLM_IMAGE_TAG"] = args.image
@@ -246,7 +392,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     print(f"waiting for {base_url}/health ...")
-    if not _wait_for_health(base_url):
+    if not _wait_for_health(base_url, args.health_timeout):
         print("deploy failed: API did not become healthy in time")
         emit_deployment_event(
             EVENT_DEPLOYMENT_FAILED, args.environment, tag,

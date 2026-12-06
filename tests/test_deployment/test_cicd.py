@@ -115,6 +115,69 @@ def test_workflow_triggers_on_main_and_v132_branches():
     assert any("v1.32" in branch for branch in branches)
 
 
+def test_workflow_build_pushes_image_to_ghcr():
+    """The build job pushes the smoke-verified image to GHCR.
+
+    Runners are ephemeral and never share a local image, so the
+    deploy jobs pull this same tag from the registry instead of
+    expecting it on their runner.
+    """
+    workflow = _workflow()
+    assert workflow["permissions"]["packages"] == "write"
+    build = workflow["jobs"]["build"]
+    steps = build["steps"]
+    push_step = next(
+        step for step in steps if "docker push" in step.get("run", "")
+    )
+    assert "GHCR_IMAGE" in push_step["run"]
+    assert "${GITHUB_SHA}" in push_step["run"]
+    # The push happens after the smoke test, never before it.
+    step_names = [step.get("name", "") for step in steps]
+    assert step_names.index("Push image to GHCR (same artifact the deploys pull)") > step_names.index(
+        "Smoke test the built image"
+    )
+    login_step = next(
+        step
+        for step in steps
+        if step.get("uses", "").startswith("docker/login-action")
+    )
+    assert login_step["with"]["registry"] == "ghcr.io"
+
+
+def test_workflow_deploy_jobs_prepare_env_and_pull_ghcr_image():
+    """Every deploy job builds .env and pulls the GHCR image.
+
+    `.env` is gitignored and never exists on a fresh runner, while
+    Compose requires it (`env_file: .env`); the prepare step runs
+    before deploy.py. The deploy step pulls the same artifact tag
+    from GHCR instead of a local-only tag.
+    """
+    for job_name in (
+        "deploy-development",
+        "deploy-testing",
+        "deploy-staging",
+        "deploy-production",
+    ):
+        steps = _workflow()["jobs"][job_name]["steps"]
+        runs = [step.get("run", "") for step in steps]
+        env_step = next(
+            step
+            for step in steps
+            if "scripts/ci_write_env.py" in step.get("run", "")
+        )
+        deploy_step = next(
+            step
+            for step in steps
+            if "scripts/deploy.py" in step.get("run", "")
+        )
+        assert runs.index(env_step["run"]) < runs.index(deploy_step["run"])
+        assert "${GHCR_IMAGE}:${GITHUB_SHA}" in deploy_step["run"]
+        assert any(
+            step.get("uses", "").startswith("docker/login-action")
+            for step in steps
+        )
+
+
 # ---------------------------------------------------------------------------
 # Promotion
 # ---------------------------------------------------------------------------
