@@ -14,6 +14,7 @@ from src.api.error_handlers import (
 from src.api.exceptions import APIException
 from src.api.health import router as health_router
 from src.api.routes import router
+from src.api.routes_async import router as async_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.core.exceptions import ApplicationException
 
@@ -60,6 +61,12 @@ app.add_exception_handler(
 
 app.include_router(
     router,
+)
+
+# V1.32 (#158): async processing routes (cache/queue/workers).
+# Reads accept the read-only key; state changes need execute scope.
+app.include_router(
+    async_router,
 )
 
 # V1.32 (#153): the health router existed but was never included in the

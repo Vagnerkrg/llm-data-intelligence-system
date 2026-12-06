@@ -1012,7 +1012,11 @@ Dockerfile, Compose, Kubernetes manifests, drift detection and the
 IaC validation gate (ADR-019-002); #154 CI/CD pipeline — lint, test,
 security and IaC gates, one artifact per commit, staged deploys with
 a production approval gate, smoke tests and post-deploy validation
-(ADR-019-003). Issues #150–#164 track the milestone.
+(ADR-019-003); #158 cache, queue & asynchronous processing —
+in-memory backends by default, local Redis container when configured,
+workers with retry/DLQ/backpressure/idempotency, alerts, reports and
+the `/api/v1/async/*` API (ADR-019-005). Issues #150–#164 track the
+milestone.
 No budget for paid cloud — the track ships free, provider-neutral
 infrastructure first (containers, Compose and Kubernetes manifests
 that run on any provider); paid managed services only after the
@@ -1058,7 +1062,7 @@ Security & Governance         █████████▌  95%
 Enterprise Productization     ██▌░░░░░░░  25%
 
 User Interface                ░░░░░░░░░░   0%
-Cloud Infrastructure          █░░░░░░░░░  10%
+Cloud Infrastructure          ██░░░░░░░░  20%
 ```
 
 ## Executive Summary
@@ -1098,7 +1102,7 @@ The current focus moves to **V1.32 — Cloud & Deployment**, making the secured 
 
 **Current Branch:** `main`
 
-**Latest Validation:** 1341 automated tests passing.
+**Latest Validation:** 1512 automated tests passing.
 
 ## Architecture Status
 
@@ -1622,5 +1626,5 @@ The LLM Data Intelligence System is evolving from a software project into a comp
 | **Next Milestone** | V1.32 — Cloud & Deployment |
 | **Milestone Status** | V1.30 ✅ Completed |
 | **Current Branch** | `main` |
-| **Latest Validation** | 1341 automated tests |
+| **Latest Validation** | 1512 automated tests |
 | **Status** | Active Development |

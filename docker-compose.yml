@@ -13,9 +13,12 @@
 # (and the Hugging Face rate limit) on every start.
 #
 # Extension points (later V1.32 issues, not placeholders with secrets):
-#   - cache/queue (issue #158): a `redis` service joins this file;
 #   - observability (issue #159): a metrics endpoint is scraped from
 #     the api service; no extra service is needed for that.
+#   - cache/queue (issue #158): the `redis` service below. It binds
+#     to localhost only and has no password by design — local
+#     development only. A shared/production Redis must use its own
+#     URL (with password) via LLM_REDIS_URL; see the ADR-019-005.
 
 services:
   api:
@@ -32,8 +35,21 @@ services:
       # Non-secret defaults; secrets stay in .env.
       - ENVIRONMENT=${ENVIRONMENT:-development}
       - PORT=${PORT:-8000}
+      # V1.32 (#158) — cache/queue. Defaults are the in-memory
+      # backends; set LLM_CACHE_BACKEND=redis / LLM_QUEUE_BACKEND=redis
+      # to use the `redis` service below (LLM_REDIS_URL points at it).
+      - LLM_CACHE_BACKEND=${LLM_CACHE_BACKEND:-memory}
+      - LLM_QUEUE_BACKEND=${LLM_QUEUE_BACKEND:-memory}
+      - LLM_REDIS_URL=${LLM_REDIS_URL:-redis://redis:6379/0}
+      - LLM_WORKER_COUNT=${LLM_WORKER_COUNT:-1}
+      - LLM_QUEUE_MAX_DEPTH=${LLM_QUEUE_MAX_DEPTH:-1000}
     ports:
       - "${PORT:-8000}:8000"
+    depends_on:
+      # Started, not "healthy": the api must serve even when Redis is
+      # down (the memory backends are the default). The healthcheck
+      # below only orders the startup sequence locally.
+      - redis
     volumes:
       - hf-cache:/home/appuser/.cache/huggingface
     healthcheck:
@@ -50,5 +66,27 @@ services:
       retries: 3
     restart: unless-stopped
 
+  # V1.32 (#158) — local Redis for the cache/queue backends.
+  # Localhost-only binding, no password, append-only persistence on
+  # a named volume. Never expose this port beyond localhost and never
+  # point production at this instance without a password (use a
+  # dedicated LLM_REDIS_URL instead).
+  redis:
+    image: redis:7-alpine
+    container_name: llm-data-intelligence-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      start_period: 5s
+      retries: 5
+    restart: unless-stopped
+
 volumes:
   hf-cache:
+  redis-data:

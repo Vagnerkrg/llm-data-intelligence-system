@@ -7,3 +7,6 @@ jupyter
 ipykernel
 
 fpdf2
+# V1.32 (#158) — Redis client for the cache/queue backends. Imported
+# lazily: the memory backends (the default) work without it.
+redis
