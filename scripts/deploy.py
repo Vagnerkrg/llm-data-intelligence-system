@@ -85,8 +85,18 @@ def _wait_for_health(base_url: str, timeout_seconds: int = 300) -> bool:
     (``scripts/smoke_test.py`` waits up to 5 minutes): on a cold
     runner the image pull and the first start take a while, and a
     60 s wait gave up on healthy containers.
+
+    Connection errors are "not ready yet", not fatal. A freshly
+    started container may accept the TCP connection and then close
+    it while the app is still loading, which surfaces as
+    ``ConnectionResetError`` escaping ``urlopen`` unwrapped
+    (``URLError`` only wraps failures raised while connecting) — the
+    same failure ``scripts/smoke_test.py`` already handles. Retrying
+    until the deadline is what lets the deploy survive a slow start
+    instead of dying on the first probe.
     """
     deadline = time.monotonic() + timeout_seconds
+    last_error: str | None = None
     while time.monotonic() < deadline:
         try:
             with urllib.request.urlopen(
@@ -94,9 +104,14 @@ def _wait_for_health(base_url: str, timeout_seconds: int = 300) -> bool:
             ) as response:
                 if response.status == 200:
                     return True
-        except (urllib.error.URLError, TimeoutError):
-            pass
+        except (urllib.error.URLError, OSError) as exc:
+            # ConnectionResetError / ConnectionRefusedError / timeout:
+            # the app is not listening yet — retry until the deadline.
+            # (TimeoutError is an OSError, so it stays covered.)
+            last_error = str(exc)
         time.sleep(2)
+    if last_error:
+        print(f"  health check failed: last error: {last_error}")
     return False
 
 
