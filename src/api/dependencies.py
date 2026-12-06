@@ -20,6 +20,16 @@ from src.application.learning_evolution_service import (
 from src.application.memory_knowledge_service import (
     MemoryKnowledgeApplicationService,
 )
+from src.observability.services.platform import ObservabilityPlatform
+
+
+@lru_cache
+def get_observability_platform() -> ObservabilityPlatform:
+    """Return the process-wide observability platform singleton.
+
+    V1.32 (#159): the observability API reads from this facade.
+    """
+    return ObservabilityPlatform()
 
 
 @lru_cache
