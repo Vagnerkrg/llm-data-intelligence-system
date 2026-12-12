@@ -13,6 +13,8 @@ mints a one-run key so the strict gate passes, the key is also
 written to the Compose ``.env`` (the container reads ``.env``, not
 this process), production without a key still fails closed and
 touches no file, and the generated key never appears in the output.
+Both strict environments (staging and production) also force
+``DEBUG=false`` in the Compose ``.env`` before ``docker compose up``.
 """
 
 import inspect
@@ -402,6 +404,51 @@ def test_main_staging_forces_debug_false_in_env(tmp_path, monkeypatch):
     assert "DEBUG=true" not in content
     assert "APP_NAME=LLM Data Intelligence System" in content
 
+
+
+def test_main_production_forces_debug_false_in_env(tmp_path, monkeypatch):
+    """Production: DEBUG=true in the Compose `.env` becomes false.
+
+    Production is a strict environment like staging: the
+    container's gate rejects DEBUG=true, which ci_write_env.py
+    copies from `.env.example`. With real keys set, the deploy
+    must rewrite that line before `docker compose up`,
+    preserving every other line — otherwise the container exits
+    before serving and the health wait times out.
+    """
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "APP_NAME=LLM Data Intelligence System\n"
+        "DEBUG=true\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("scripts.deploy.ENV_FILE", env_file)
+    monkeypatch.setenv("LLM_API_KEY", "a-real-production-key-for-tests")
+    monkeypatch.setenv("GROQ_API_KEY", "a-real-groq-key-for-tests")
+    monkeypatch.delenv("LLM_API_KEY_READONLY", raising=False)
+    _patch_deploy_stubs(monkeypatch)
+    try:
+        assert (
+            main(
+                [
+                    "--environment",
+                    "production",
+                    "--image",
+                    f"llm-data-intelligence-system:{SHA}",
+                    "--commit-sha",
+                    SHA,
+                    "--confirm-production",
+                ]
+            )
+            == 0
+        )
+    finally:
+        os.environ.pop("LLM_API_KEY", None)
+        os.environ.pop("GROQ_API_KEY", None)
+    content = env_file.read_text(encoding="utf-8")
+    assert "DEBUG=false" in content
+    assert "DEBUG=true" not in content
+    assert "APP_NAME=LLM Data Intelligence System" in content
 
 def test_record_debug_false_appends_missing_line(tmp_path, monkeypatch):
     """No DEBUG line yet: the helper appends DEBUG=false at the end."""
