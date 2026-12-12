@@ -1,4 +1,4 @@
-"""Users and the single personal+corporate account (issue #194)."""
+"""Users, single account and sessions (issues #194-#196)."""
 
 from src.accounts.models import (
     Account,
@@ -15,6 +15,7 @@ from src.accounts.repository import (
     DuplicateMembershipError,
     InMemoryAccountRepository,
 )
+from src.accounts.sessions import Session, SessionError, SessionService
 
 __all__ = [
     "Account",
@@ -25,6 +26,9 @@ __all__ = [
     "InMemoryAccountRepository",
     "Membership",
     "MembershipRole",
+    "Session",
+    "SessionError",
+    "SessionService",
     "User",
     "UserStatus",
     "normalize_email",
