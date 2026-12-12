@@ -1,4 +1,4 @@
-"""Users, single account, sessions and plans (issues #194-#197)."""
+"""Users, single account, sessions, plans and usage (issues #194-#198)."""
 
 from src.accounts.models import (
     Account,
@@ -24,6 +24,12 @@ from src.accounts.repository import (
     InMemoryAccountRepository,
 )
 from src.accounts.sessions import Session, SessionError, SessionService
+from src.accounts.usage import (
+    InvalidUsageEventError,
+    UsageError,
+    UsageEvent,
+    UsageLedger,
+)
 
 __all__ = [
     "DEFAULT_PLANS",
@@ -33,6 +39,7 @@ __all__ = [
     "DuplicateEmailError",
     "DuplicateMembershipError",
     "InMemoryAccountRepository",
+    "InvalidUsageEventError",
     "Membership",
     "MembershipRole",
     "Plan",
@@ -42,6 +49,9 @@ __all__ = [
     "Session",
     "SessionError",
     "SessionService",
+    "UsageError",
+    "UsageEvent",
+    "UsageLedger",
     "User",
     "UnknownPlanError",
     "UserStatus",
