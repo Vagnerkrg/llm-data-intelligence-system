@@ -1,4 +1,4 @@
-"""Users, single account and sessions (issues #194-#196)."""
+"""Users, single account, sessions and plans (issues #194-#197)."""
 
 from src.accounts.models import (
     Account,
@@ -9,6 +9,14 @@ from src.accounts.models import (
     UserStatus,
     normalize_email,
 )
+from src.accounts.plans import (
+    DEFAULT_PLANS,
+    Plan,
+    QuotaError,
+    QuotaExceededError,
+    QuotaService,
+    UnknownPlanError,
+)
 from src.accounts.repository import (
     DuplicateAccountError,
     DuplicateEmailError,
@@ -18,6 +26,7 @@ from src.accounts.repository import (
 from src.accounts.sessions import Session, SessionError, SessionService
 
 __all__ = [
+    "DEFAULT_PLANS",
     "Account",
     "AccountContext",
     "DuplicateAccountError",
@@ -26,10 +35,15 @@ __all__ = [
     "InMemoryAccountRepository",
     "Membership",
     "MembershipRole",
+    "Plan",
+    "QuotaError",
+    "QuotaExceededError",
+    "QuotaService",
     "Session",
     "SessionError",
     "SessionService",
     "User",
+    "UnknownPlanError",
     "UserStatus",
     "normalize_email",
 ]
