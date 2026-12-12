@@ -160,11 +160,12 @@ def _record_ephemeral_key_in_env_file(key: str) -> bool:
 def _record_debug_false_in_env_file() -> bool:
     """Write ``DEBUG=false`` into the Compose ``.env`` file.
 
-    Staging is a strict environment: the container's own gate
-    rejects ``DEBUG=true`` (exposes tracebacks and interactive
-    docs), and the ``.env`` prepared by ``scripts/ci_write_env.py``
-    copies ``DEBUG=true`` from ``.env.example``. The container
-    reads ``.env``, not this process, so staging deploys must set
+    Staging and production are strict environments: the
+    container's own gate rejects ``DEBUG=true`` (exposes
+    tracebacks and interactive docs), and the ``.env`` prepared
+    by ``scripts/ci_write_env.py`` copies ``DEBUG=true`` from
+    ``.env.example``. The container reads ``.env``, not this
+    process, so strict-environment deploys must set
     ``DEBUG=false`` there before ``docker compose up`` — otherwise
     the container exits before serving and the health wait times
     out. Only the ``DEBUG`` line is touched (appended when absent);
@@ -349,12 +350,13 @@ def main(argv: list[str] | None = None) -> int:
                 "surface the real problem"
             )
 
-    # Staging is strict: the container's gate rejects DEBUG=true,
-    # which ci_write_env.py copies from .env.example into the
-    # Compose `.env` the container actually reads. Force
-    # DEBUG=false there before `docker compose up` (staging only;
-    # production keeps failing closed on its real configuration).
-    if args.environment == "staging" and not args.dry_run:
+    # Staging and production are strict: the container's gate
+    # rejects DEBUG=true, which ci_write_env.py copies from
+    # .env.example into the Compose `.env` the container actually
+    # reads. Force DEBUG=false there before `docker compose up`
+    # in both strict environments; production still fails closed
+    # on its real keys above — this only normalizes DEBUG.
+    if args.environment in ("staging", "production") and not args.dry_run:
         if not _record_debug_false_in_env_file():
             print(
                 "warning: .env not found; DEBUG=false was not "
