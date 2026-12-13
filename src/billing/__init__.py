@@ -1,5 +1,13 @@
-"""Subscription billing core (Fase 5, issues #212-#214)."""
+"""Subscription billing core (Fase 5, issues #212-#215)."""
 
+from src.billing.infra import (
+    BOTTLENECK_KINDS,
+    PAID_STAGES,
+    STAGES,
+    BottleneckEvidence,
+    InfraOption,
+    evaluate,
+)
 from src.billing.lifecycle import INVOICE_STATES, LIFECYCLE_ACTIONS, Invoice, Lifecycle
 from src.billing.pricing import (
     AnchorBand,
@@ -37,6 +45,12 @@ __all__ = [
     "LIFECYCLE_ACTIONS",
     "Invoice",
     "Lifecycle",
+    "BOTTLENECK_KINDS",
+    "PAID_STAGES",
+    "STAGES",
+    "BottleneckEvidence",
+    "InfraOption",
+    "evaluate",
     "gateway_gate",
     "propose_price",
 ]
