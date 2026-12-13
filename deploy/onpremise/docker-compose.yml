@@ -1,0 +1,26 @@
+# Installable on-premise core (issue #208).
+# Mirrors src/onpremise/package.py. Secrets come from the client's
+# environment by name only; no values are stored in this file.
+services:
+  api:
+    build: ../..
+    environment:
+      - LLM_API_KEY
+    volumes:
+      - client_data:/data/client
+    depends_on:
+      - local_database
+  local_interface:
+    build: ../..
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - api
+  local_database:
+    image: busybox:latest
+    volumes:
+      - client_data:/data/client
+    command: ["sh", "-c", "mkdir -p /data/client && sleep infinity"]
+
+volumes:
+  client_data:
