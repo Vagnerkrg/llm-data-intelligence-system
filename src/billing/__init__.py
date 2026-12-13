@@ -1,5 +1,6 @@
-"""Subscription billing core (Fase 5, issues #212-#213)."""
+"""Subscription billing core (Fase 5, issues #212-#214)."""
 
+from src.billing.lifecycle import INVOICE_STATES, LIFECYCLE_ACTIONS, Invoice, Lifecycle
 from src.billing.pricing import (
     AnchorBand,
     CostModel,
@@ -32,6 +33,10 @@ __all__ = [
     "Price",
     "PriceProposal",
     "Subscription",
+    "INVOICE_STATES",
+    "LIFECYCLE_ACTIONS",
+    "Invoice",
+    "Lifecycle",
     "gateway_gate",
     "propose_price",
 ]
