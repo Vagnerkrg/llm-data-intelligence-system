@@ -182,3 +182,15 @@ def get_finops_platform() -> "FinOpsPlatform":
     from src.finops.platform import FinOpsPlatform
 
     return FinOpsPlatform()
+
+
+@lru_cache
+def get_dr_platform() -> "DisasterRecoveryPlatform":
+    """Return the disaster recovery platform singleton (V1.32 #152).
+
+    Local model only: restore over existing data is refused
+    without explicit approval and secrets never enter backups.
+    """
+    from src.dr.platform import DisasterRecoveryPlatform
+
+    return DisasterRecoveryPlatform()
