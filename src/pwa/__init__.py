@@ -2,6 +2,13 @@
 
 from src.pwa.auth_screens import AUTH_SCREENS, AuthScreen, map_api_error, screen_for_route
 from src.pwa.manifest import APP_TECHNOLOGY_DECISION, PwaConfig
+from src.pwa.plan_screen import (
+    LimitUsage,
+    PlanScreen,
+    build_plan_screen,
+    upgrade_options,
+    validate_plan_change,
+)
 from src.pwa.questions import (
     HistoryEntry,
     QuestionDraft,
@@ -17,6 +24,8 @@ __all__ = [
     "AUTH_SCREENS",
     "AuthScreen",
     "HistoryEntry",
+    "LimitUsage",
+    "PlanScreen",
     "PwaConfig",
     "QuestionDraft",
     "QuestionResult",
@@ -24,10 +33,13 @@ __all__ = [
     "ShellConfig",
     "UploadCandidate",
     "UploadProgress",
+    "build_plan_screen",
     "check_plan_limits",
     "check_question_quota",
     "list_history",
     "map_api_error",
     "screen_for_route",
     "state_view",
+    "upgrade_options",
+    "validate_plan_change",
 ]
