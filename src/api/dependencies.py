@@ -146,3 +146,15 @@ def get_networking_platform() -> "NetworkingPlatform":
     from src.networking.platform import NetworkingPlatform
 
     return NetworkingPlatform()
+
+
+@lru_cache
+def get_database_platform() -> "DatabasePlatform":
+    """Return the database platform singleton (V1.32 #157).
+
+    Local, provider-neutral model only: nothing provisions managed
+    services, runs DDL or touches real data.
+    """
+    from src.database.platform import DatabasePlatform
+
+    return DatabasePlatform()
