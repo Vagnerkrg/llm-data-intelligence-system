@@ -1,4 +1,4 @@
-"""Answer-quality evaluation core (issue #216)."""
+"""Answer-quality evaluation core (issues #216, #242)."""
 
 from src.quality.answer_evaluation import (
     CLOUDWALK_CASES,
@@ -11,6 +11,14 @@ from src.quality.answer_evaluation import (
     evaluate_run,
     server_run_gate,
 )
+from src.quality.quality_gate import (
+    QualityRound,
+    QualityTarget,
+    change_target,
+    charging_gate,
+    detect_regression,
+    run_round,
+)
 
 __all__ = [
     "CLOUDWALK_CASES",
@@ -19,7 +27,13 @@ __all__ = [
     "CaseResult",
     "EvalCase",
     "ExpectedFact",
+    "QualityRound",
+    "QualityTarget",
+    "change_target",
+    "charging_gate",
+    "detect_regression",
     "evaluate_case",
     "evaluate_run",
+    "run_round",
     "server_run_gate",
 ]
