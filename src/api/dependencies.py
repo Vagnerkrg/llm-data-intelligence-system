@@ -158,3 +158,15 @@ def get_database_platform() -> "DatabasePlatform":
     from src.database.platform import DatabasePlatform
 
     return DatabasePlatform()
+
+
+@lru_cache
+def get_autoscaling_platform() -> "AutoscalingPlatform":
+    """Return the autoscaling platform singleton (V1.32 #160).
+
+    Local, provider-neutral model only: nothing provisions
+    instances, changes traffic or incurs cost.
+    """
+    from src.autoscaling.platform import AutoscalingPlatform
+
+    return AutoscalingPlatform()
