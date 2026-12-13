@@ -19,3 +19,5 @@ público conferível (CloudWalk) e fontes obrigatórias.
 - Nenhum alvo final inventado: o valor mínimo é decisão do Vagner.
 - Rodada real no servidor depende do dataset carregado (#241).
 - Nenhum custo, conta ou segredo envolvido.
+
+<!-- ci retrigger 2026-12-13: deploy production falhou sem anotacao; revalidar -->
