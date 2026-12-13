@@ -1,5 +1,13 @@
-"""Subscription billing core (Fase 5, issues #212-#215)."""
+"""Subscription billing core (Fase 5 #212-#215; gateway #240)."""
 
+from src.billing.gateway import (
+    ENVIRONMENTS,
+    WEBHOOK_EVENT_TYPES,
+    GatewayConfig,
+    WebhookProcessor,
+    checkout_request,
+    verify_webhook_signature,
+)
 from src.billing.infra import (
     BOTTLENECK_KINDS,
     PAID_STAGES,
@@ -52,5 +60,11 @@ __all__ = [
     "InfraOption",
     "evaluate",
     "gateway_gate",
+    "ENVIRONMENTS",
+    "WEBHOOK_EVENT_TYPES",
+    "GatewayConfig",
+    "WebhookProcessor",
+    "checkout_request",
+    "verify_webhook_signature",
     "propose_price",
 ]
