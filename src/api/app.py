@@ -18,6 +18,7 @@ from src.api.routes_capacity import router as capacity_router
 from src.api.routes_performance import router as performance_router
 from src.api.routes_async import router as async_router
 from src.api.routes_networking import router as networking_router
+from src.api.routes_database import router as database_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -110,4 +111,10 @@ app.include_router(
 # provisions cloud resources or moves real traffic.
 app.include_router(
     networking_router,
+)
+# V1.32 (#157): database routes — local/provider-neutral model
+# (catalog, migrations plan, governance, health). Nothing provisions
+# managed services, runs DDL or touches real data.
+app.include_router(
+    database_router,
 )
