@@ -19,6 +19,7 @@ from src.api.routes_performance import router as performance_router
 from src.api.routes_async import router as async_router
 from src.api.routes_networking import router as networking_router
 from src.api.routes_database import router as database_router
+from src.api.routes_autoscaling import router as autoscaling_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -117,4 +118,11 @@ app.include_router(
 # managed services, runs DDL or touches real data.
 app.include_router(
     database_router,
+)
+
+# V1.32 (#160): autoscaling routes — local/provider-neutral model
+# (pools, thresholds, cooldowns, cost 0.0). Nothing provisions
+# instances or moves real traffic.
+app.include_router(
+    autoscaling_router,
 )
