@@ -1,5 +1,12 @@
-"""Subscription billing core (Fase 5, issue #212)."""
+"""Subscription billing core (Fase 5, issues #212-#213)."""
 
+from src.billing.pricing import (
+    AnchorBand,
+    CostModel,
+    ObservedUsage,
+    PriceProposal,
+    propose_price,
+)
 from src.billing.subscriptions import (
     CONTEXTS,
     EVENT_TYPES,
@@ -19,7 +26,12 @@ __all__ = [
     "PLAN_IDS",
     "REQUIRED_SECRET_NAMES",
     "SUBSCRIPTION_STATES",
+    "AnchorBand",
+    "CostModel",
+    "ObservedUsage",
     "Price",
+    "PriceProposal",
     "Subscription",
     "gateway_gate",
+    "propose_price",
 ]
