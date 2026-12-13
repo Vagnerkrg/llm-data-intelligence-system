@@ -170,3 +170,15 @@ def get_autoscaling_platform() -> "AutoscalingPlatform":
     from src.autoscaling.platform import AutoscalingPlatform
 
     return AutoscalingPlatform()
+
+
+@lru_cache
+def get_finops_platform() -> "FinOpsPlatform":
+    """Return the finops platform singleton (V1.32 #162).
+
+    Local, provider-neutral model only: budgets are declared
+    values, nothing provisions resources or incurs cost.
+    """
+    from src.finops.platform import FinOpsPlatform
+
+    return FinOpsPlatform()
