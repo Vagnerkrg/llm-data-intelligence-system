@@ -17,6 +17,7 @@ from src.api.routes import router
 from src.api.routes_capacity import router as capacity_router
 from src.api.routes_performance import router as performance_router
 from src.api.routes_async import router as async_router
+from src.api.routes_networking import router as networking_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -101,4 +102,12 @@ app.include_router(
 # endpoint requires an API key (read scope is enough).
 app.include_router(
     observability_router,
+)
+# V1.32 (#156): networking routes — local/provider-neutral model
+# (segmentation, deny-by-default policy, egress allowlist, load
+# balancer recommendation, TLS lifecycle, alerts). Reads accept the
+# read-only key; evaluations need the execute scope. Nothing
+# provisions cloud resources or moves real traffic.
+app.include_router(
+    networking_router,
 )

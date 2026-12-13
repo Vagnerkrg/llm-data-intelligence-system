@@ -133,3 +133,16 @@ def get_async_platform() -> "AsyncProcessingPlatform":
             default_max_retries=runtime.job_max_retries,
         ),
     )
+
+
+@lru_cache
+def get_networking_platform() -> "NetworkingPlatform":
+    """Return the networking platform singleton.
+
+    Built from the networking configuration (V1.32 #156). Local,
+    provider-neutral model only: nothing provisions cloud resources,
+    changes DNS/firewall rules or moves real traffic.
+    """
+    from src.networking.platform import NetworkingPlatform
+
+    return NetworkingPlatform()
