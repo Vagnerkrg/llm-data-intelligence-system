@@ -1,4 +1,4 @@
-"""On-premise installable core (Fase 4, issues #208-#210)."""
+"""On-premise installable core (Fase 4, issues #208-#211)."""
 
 from src.onpremise.licensing import (
     LICENSE_STATES,
@@ -21,20 +21,31 @@ from src.onpremise.updates import (
     parse_version,
     plan_update,
 )
+from src.onpremise.validation import (
+    REQUIRED_CHECKS,
+    VALIDATION_ENVIRONMENTS,
+    ValidationRun,
+    validation_gate,
+)
+
 __all__ = [
-    "CORE_SERVICES",
-    "LICENSE_STATES",
-    "UPDATE_STATES",
-    "REQUIRED_SECRET_NAMES",
     "Activation",
+    "CORE_SERVICES",
     "DataArchitecture",
+    "LICENSE_STATES",
     "MachineLicense",
     "MigrationStep",
-    "UpdatePlan",
     "OnPremisePackage",
+    "REQUIRED_CHECKS",
+    "REQUIRED_SECRET_NAMES",
+    "UPDATE_STATES",
+    "UpdatePlan",
+    "VALIDATION_ENVIRONMENTS",
+    "ValidationRun",
     "compose_services",
     "fingerprint_machine",
     "install_checklist",
     "parse_version",
     "plan_update",
+    "validation_gate",
 ]
