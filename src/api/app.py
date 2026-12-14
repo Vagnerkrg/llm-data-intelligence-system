@@ -34,6 +34,7 @@ from src.api.routes_image_lifecycle import router as image_lifecycle_router
 from src.api.routes_deployment_env import router as deployment_env_router
 from src.api.routes_deployment_automation import router as deployment_automation_router
 from src.api.routes_production_health import router as production_health_router
+from src.api.routes_backup_baseline import router as backup_baseline_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -227,4 +228,10 @@ app.include_router(
 # Declared checks/observations only; nothing is probed or recovered.
 app.include_router(
     production_health_router,
+)
+
+# Cloud foundation (#128): backup/recovery baseline model.
+# Declared policy/evidence only; nothing is copied or restored.
+app.include_router(
+    backup_baseline_router,
 )
