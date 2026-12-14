@@ -305,3 +305,15 @@ def get_image_lifecycle_platform() -> "ImageLifecyclePlatform":
     from src.image_lifecycle.platform import ImageLifecyclePlatform
 
     return ImageLifecyclePlatform()
+
+
+@lru_cache
+def get_deployment_env_platform() -> "DeploymentEnvPlatform":
+    """Return the deployment environment platform singleton (#125).
+
+    Declared environment validation only; no infrastructure is
+    provisioned and no cloud account is contacted.
+    """
+    from src.deployment_env.platform import DeploymentEnvPlatform
+
+    return DeploymentEnvPlatform()
