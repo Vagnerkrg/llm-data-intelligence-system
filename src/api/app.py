@@ -29,6 +29,7 @@ from src.api.routes_cloud_architecture import router as cloud_architecture_route
 from src.api.routes_container_runtime import router as container_runtime_router
 from src.api.routes_secrets_management import router as secrets_management_router
 from src.api.routes_compose_local import router as compose_local_router
+from src.api.routes_cicd_gates import router as cicd_gates_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -192,4 +193,10 @@ app.include_router(
 # Static validation only; Docker is never executed.
 app.include_router(
     compose_local_router,
+)
+
+# Cloud foundation (#123): declared CI/CD gate inventory.
+# Static validation only; CI is never executed and workflow never edited.
+app.include_router(
+    cicd_gates_router,
 )
