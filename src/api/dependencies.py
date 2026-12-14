@@ -194,3 +194,16 @@ def get_dr_platform() -> "DisasterRecoveryPlatform":
     from src.dr.platform import DisasterRecoveryPlatform
 
     return DisasterRecoveryPlatform()
+
+
+@lru_cache
+def get_bc_platform() -> "BusinessContinuityPlatform":
+    """Return the business continuity platform singleton (V1.32 #161).
+
+    Local, organizational model only: BIA, activation criteria,
+    roles and communication drafts that require human approval;
+    nothing is sent by the system.
+    """
+    from src.bc.platform import BusinessContinuityPlatform
+
+    return BusinessContinuityPlatform()

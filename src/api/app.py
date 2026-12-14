@@ -22,6 +22,7 @@ from src.api.routes_database import router as database_router
 from src.api.routes_autoscaling import router as autoscaling_router
 from src.api.routes_finops import router as finops_router
 from src.api.routes_dr import router as dr_router
+from src.api.routes_bc import router as bc_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -141,4 +142,11 @@ app.include_router(
 # secrets never enter backups.
 app.include_router(
     dr_router,
+)
+
+# V1.32 (#161): business continuity routes — local organizational
+# model (BIA, activation, roles, communication drafts). Drafts
+# require human approval; nothing is sent by the system.
+app.include_router(
+    bc_router,
 )
