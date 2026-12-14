@@ -95,9 +95,9 @@ produto. Fases concluídas na `main`:
 **CI:** a suíte completa roda antes de cada merge, incluindo deploy de
 production com gate fail-closed (chaves reais só em secrets, nunca no
 código). Última contagem completa verificada e sincronizada:
-**1.842 testes passando, 1 skipped** (2026-12-06). Testes novos entraram
-desde então; a recontagem oficial está na issue #248 — nenhum número novo é
-afirmado aqui sem verificação.
+**2.200+ testes automatizados** na main (piso verificado em 2026-12-13:
+2.201 funções de teste + parametrizações, suíte completa verde na CI antes
+de cada merge). A contagem exata coletada fica para a issue #248.
 
 **Servidor beta:** o produto roda em bancada própria (um Moto G7 dedicado
 como servidor, com boot automático, watchdog e monitoramento), atualizado
