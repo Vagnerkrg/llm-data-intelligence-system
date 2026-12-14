@@ -257,3 +257,15 @@ def get_container_runtime_platform() -> "ContainerRuntimePlatform":
     from src.container_runtime.platform import ContainerRuntimePlatform
 
     return ContainerRuntimePlatform()
+
+
+@lru_cache
+def get_secrets_platform() -> "SecretsPlatform":
+    """Return the secrets platform singleton (#121).
+
+    Local/provider-neutral reference inventory only; never stores
+    or returns secret values.
+    """
+    from src.secrets_management.platform import SecretsPlatform
+
+    return SecretsPlatform()

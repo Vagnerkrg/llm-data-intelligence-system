@@ -27,6 +27,7 @@ from src.api.routes_readiness import router as readiness_router
 from src.api.routes_release import router as release_router
 from src.api.routes_cloud_architecture import router as cloud_architecture_router
 from src.api.routes_container_runtime import router as container_runtime_router
+from src.api.routes_secrets_management import router as secrets_management_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -178,4 +179,10 @@ app.include_router(
 # Local/provider-neutral model only; nothing runs containers.
 app.include_router(
     container_runtime_router,
+)
+
+# Cloud foundation (#121): secrets reference inventory.
+# References only; no secret values are accepted or returned.
+app.include_router(
+    secrets_management_router,
 )
