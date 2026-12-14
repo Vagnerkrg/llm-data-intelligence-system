@@ -379,3 +379,15 @@ def get_cloud_security_platform() -> "CloudSecurityPlatform":
     from src.cloud_security_hardening.platform import CloudSecurityPlatform
 
     return CloudSecurityPlatform()
+
+
+@lru_cache
+def get_iac_governance_platform() -> "IacGovernancePlatform":
+    """Return the IaC governance platform singleton (#131).
+
+    Declared modules/environments/plans/drift only; no route provisions,
+    applies, destroys or contacts a cloud provider.
+    """
+    from src.iac_governance.platform import IacGovernancePlatform
+
+    return IacGovernancePlatform()

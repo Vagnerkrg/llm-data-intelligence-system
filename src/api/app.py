@@ -41,6 +41,9 @@ from src.api.routes_cost_resource_baseline import (
 from src.api.routes_cloud_security_hardening import (
     router as cloud_security_hardening_router,
 )
+from src.api.routes_iac_governance import (
+    router as iac_governance_router,
+)
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -252,4 +255,10 @@ app.include_router(
 # Declared zones/policies/controls only; nothing is provisioned.
 app.include_router(
     cloud_security_hardening_router,
+)
+
+# Cloud foundation (#131): IaC governance & reproducibility baseline.
+# Declared modules/environments/plans only; nothing is applied.
+app.include_router(
+    iac_governance_router,
 )
