@@ -415,3 +415,15 @@ def get_service_comm_platform() -> "ServiceCommPlatform":
     from src.service_comm.platform import ServiceCommPlatform
 
     return ServiceCommPlatform()
+
+
+@lru_cache
+def get_persistence_platform() -> "PersistencePlatform":
+    """Return the persistence platform singleton (#134).
+
+    Declared data profiles only; no route connects to a database,
+    moves data or executes DDL/deletion.
+    """
+    from src.persistence.platform import PersistencePlatform
+
+    return PersistencePlatform()
