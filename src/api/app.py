@@ -25,6 +25,7 @@ from src.api.routes_dr import router as dr_router
 from src.api.routes_bc import router as bc_router
 from src.api.routes_readiness import router as readiness_router
 from src.api.routes_release import router as release_router
+from src.api.routes_cloud_architecture import router as cloud_architecture_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -164,4 +165,10 @@ app.include_router(
 # owner's approval; nothing here deploys, tags or publishes.
 app.include_router(
     release_router,
+)
+
+# Cloud foundation (#119): cloud architecture decision registry.
+# Local/provider-neutral model only; nothing provisions cloud.
+app.include_router(
+    cloud_architecture_router,
 )

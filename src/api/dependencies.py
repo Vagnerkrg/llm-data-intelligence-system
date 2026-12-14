@@ -233,3 +233,15 @@ def get_release_platform() -> "ReleasePlatform":
     from src.release.platform import ReleasePlatform
 
     return ReleasePlatform()
+
+
+@lru_cache
+def get_cloud_architecture_platform() -> "CloudArchitecturePlatform":
+    """Return the cloud architecture platform singleton (#119).
+
+    Local/provider-neutral decision registry only; nothing here
+    provisions cloud resources or moves real traffic.
+    """
+    from src.cloud_architecture.platform import CloudArchitecturePlatform
+
+    return CloudArchitecturePlatform()
