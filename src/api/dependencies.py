@@ -367,3 +367,15 @@ def get_cost_resource_baseline_platform() -> "CostResourceBaselinePlatform":
     )
 
     return CostResourceBaselinePlatform()
+
+
+@lru_cache
+def get_cloud_security_platform() -> "CloudSecurityPlatform":
+    """Return the cloud security hardening platform singleton (#130).
+
+    Declared zones/services/policies/controls only; no route provisions
+    or changes any infrastructure.
+    """
+    from src.cloud_security_hardening.platform import CloudSecurityPlatform
+
+    return CloudSecurityPlatform()

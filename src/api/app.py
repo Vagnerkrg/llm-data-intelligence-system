@@ -38,6 +38,9 @@ from src.api.routes_backup_baseline import router as backup_baseline_router
 from src.api.routes_cost_resource_baseline import (
     router as cost_resource_baseline_router,
 )
+from src.api.routes_cloud_security_hardening import (
+    router as cloud_security_hardening_router,
+)
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -243,4 +246,10 @@ app.include_router(
 # Declared policies/inventory only; nothing is provisioned or deleted.
 app.include_router(
     cost_resource_baseline_router,
+)
+
+# Cloud foundation (#130): cloud security hardening baseline.
+# Declared zones/policies/controls only; nothing is provisioned.
+app.include_router(
+    cloud_security_hardening_router,
 )
