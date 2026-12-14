@@ -30,6 +30,7 @@ from src.api.routes_container_runtime import router as container_runtime_router
 from src.api.routes_secrets_management import router as secrets_management_router
 from src.api.routes_compose_local import router as compose_local_router
 from src.api.routes_cicd_gates import router as cicd_gates_router
+from src.api.routes_image_lifecycle import router as image_lifecycle_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -199,4 +200,10 @@ app.include_router(
 # Static validation only; CI is never executed and workflow never edited.
 app.include_router(
     cicd_gates_router,
+)
+
+# Cloud foundation (#124): declared image lifecycle policy.
+# No registry is contacted; nothing is published or deleted.
+app.include_router(
+    image_lifecycle_router,
 )

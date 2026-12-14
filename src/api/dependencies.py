@@ -293,3 +293,15 @@ def get_cicd_gates_platform() -> "CicdGatesPlatform":
     from src.cicd_gates.platform import CicdGatesPlatform
 
     return CicdGatesPlatform()
+
+
+@lru_cache
+def get_image_lifecycle_platform() -> "ImageLifecyclePlatform":
+    """Return the image lifecycle platform singleton (#124).
+
+    Declared image policy only; no registry is contacted and
+    nothing is published, pulled or deleted.
+    """
+    from src.image_lifecycle.platform import ImageLifecyclePlatform
+
+    return ImageLifecyclePlatform()
