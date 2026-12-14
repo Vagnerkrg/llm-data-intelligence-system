@@ -219,3 +219,17 @@ def get_readiness_platform() -> "ReadinessPlatform":
     from src.readiness.platform import ReadinessPlatform
 
     return ReadinessPlatform()
+
+
+@lru_cache
+def get_release_platform() -> "ReleasePlatform":
+    """Return the release platform singleton (V1.32 #164).
+
+    Evidence-based local gate only: without fresh evidence the
+    verdict is NOT READY / insufficient data. Tagging or
+    publishing a release requires the owner's approval and is
+    not done by this system.
+    """
+    from src.release.platform import ReleasePlatform
+
+    return ReleasePlatform()
