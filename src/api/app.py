@@ -24,6 +24,7 @@ from src.api.routes_finops import router as finops_router
 from src.api.routes_dr import router as dr_router
 from src.api.routes_bc import router as bc_router
 from src.api.routes_readiness import router as readiness_router
+from src.api.routes_release import router as release_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -156,4 +157,11 @@ app.include_router(
 # A check without fresh evidence is unknown, never assumed ready.
 app.include_router(
     readiness_router,
+)
+
+# V1.32 (#164): final integration & release routes — evidence-based
+# local gate. READY/tag/release only with fresh evidence and the
+# owner's approval; nothing here deploys, tags or publishes.
+app.include_router(
+    release_router,
 )
