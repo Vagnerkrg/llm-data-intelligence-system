@@ -38,6 +38,25 @@ class IntelligenceSystem:
         # V1.9 Agent Runtime Foundation
         self.agent_runtime = AgentRuntime()
 
+    @staticmethod
+    def _public_sources(answer):
+        """Extract auditable source references (no document content)."""
+        if not isinstance(answer, dict):
+            return []
+        sources = []
+        for item in answer.get("sources") or []:
+            if not isinstance(item, dict):
+                continue
+            metadata = item.get("metadata") or {}
+            sources.append(
+                {
+                    "source": metadata.get("source", "unknown"),
+                    "type": metadata.get("type", "unknown"),
+                    "score": item.get("score"),
+                }
+            )
+        return sources
+
     def ask(self, question: str):
 
         request_id = set_request_id()
@@ -83,7 +102,11 @@ class IntelligenceSystem:
                 return IntelligenceResponse(
                     answer=answer.get("answer", "Resposta não encontrada."),
                     source="rag",
-                    metadata={"route": route, "request_id": request_id},
+                    metadata={
+                        "route": route,
+                        "request_id": request_id,
+                        "sources": self._public_sources(answer),
+                    },
                 )
 
         # -------------------------
@@ -127,6 +150,7 @@ class IntelligenceSystem:
                         "route": route,
                         "decision_type": "rag",
                         "request_id": request_id,
+                        "sources": self._public_sources(answer),
                     },
                 )
 
