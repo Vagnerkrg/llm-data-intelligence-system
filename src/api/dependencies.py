@@ -403,3 +403,15 @@ def get_ha_platform() -> "HAPlatform":
     from src.ha.platform import HAPlatform
 
     return HAPlatform()
+
+
+@lru_cache
+def get_service_comm_platform() -> "ServiceCommPlatform":
+    """Return the service communication platform singleton (#133).
+
+    Declared discovery/contracts/policies only; no route opens sockets
+    or performs real DNS lookups.
+    """
+    from src.service_comm.platform import ServiceCommPlatform
+
+    return ServiceCommPlatform()

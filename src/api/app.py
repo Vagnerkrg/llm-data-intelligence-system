@@ -45,6 +45,7 @@ from src.api.routes_iac_governance import (
     router as iac_governance_router,
 )
 from src.api.routes_ha import router as ha_router
+from src.api.routes_service_comm import router as service_comm_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -268,4 +269,10 @@ app.include_router(
 # Declared topology/samples only; no failover is executed.
 app.include_router(
     ha_router,
+)
+
+# Cloud first wave (#133): service communication baseline model.
+# Declared discovery/contracts only; no sockets or real DNS.
+app.include_router(
+    service_comm_router,
 )
