@@ -341,3 +341,15 @@ def get_production_health_platform() -> "ProductionHealthPlatform":
     from src.production_health.platform import ProductionHealthPlatform
 
     return ProductionHealthPlatform()
+
+
+@lru_cache
+def get_backup_baseline_platform() -> "BackupBaselinePlatform":
+    """Return the backup baseline platform singleton (#128).
+
+    Declared classification/policy/evidence model only; no route
+    copies, restores or deletes anything.
+    """
+    from src.backup_baseline.platform import BackupBaselinePlatform
+
+    return BackupBaselinePlatform()
