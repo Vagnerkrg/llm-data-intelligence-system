@@ -22,8 +22,12 @@ class ExecutionApplicationService:
     def __init__(
         self,
         runtime: Optional[AgentRuntime] = None,
+        intelligence_system: Any = None,
     ) -> None:
         self.runtime = runtime or AgentRuntime()
+        # P0 #241: authenticated /api/v1/ask must answer from the
+        # intelligence/RAG pipeline (with sources), not answer=null.
+        self.intelligence_system = intelligence_system
 
     def execute(
         self,
@@ -96,6 +100,9 @@ class ExecutionApplicationService:
         result = self._map_result(
             context,
         )
+
+        if (result is None or not result.answer) and self.intelligence_system is not None:
+            result = self._ask_intelligence(request.query)
 
         error_response = self._map_context_error(
             context,
@@ -244,6 +251,21 @@ class ExecutionApplicationService:
             answer=str(last_result),
             data={},
             metadata={},
+        )
+
+    def _ask_intelligence(self, query: str) -> ExecutionResult:
+        """Answer via IntelligenceSystem/RAG, preserving sources."""
+        response = self.intelligence_system.ask(query)
+        metadata = dict(getattr(response, "metadata", {}) or {})
+        sources = metadata.pop("sources", [])
+        return ExecutionResult(
+            answer=getattr(response, "answer", None),
+            data={
+                "source": getattr(response, "source", None),
+                "confidence": getattr(response, "confidence", None),
+                "sources": sources,
+            },
+            metadata=metadata,
         )
 
     @staticmethod

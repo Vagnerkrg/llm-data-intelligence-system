@@ -47,7 +47,9 @@ def get_execution_service() -> ExecutionApplicationService:
 
     The Agent Runtime remains behind the application boundary.
     """
-    return ExecutionApplicationService()
+    return ExecutionApplicationService(
+        intelligence_system=get_intelligence_system(),
+    )
 
 
 @lru_cache
