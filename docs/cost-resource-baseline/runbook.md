@@ -15,3 +15,5 @@
    aprovação do owner e nunca inclui produção.
 Troubleshooting: "insufficient data" = falta declaração; "stale" =
 amostra mais velha que `LLM_COST_BASELINE_USAGE_STALE_HOURS`.
+
+<!-- ci retrigger: deploy development transient failure, suite green -->
