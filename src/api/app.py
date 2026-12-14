@@ -35,6 +35,9 @@ from src.api.routes_deployment_env import router as deployment_env_router
 from src.api.routes_deployment_automation import router as deployment_automation_router
 from src.api.routes_production_health import router as production_health_router
 from src.api.routes_backup_baseline import router as backup_baseline_router
+from src.api.routes_cost_resource_baseline import (
+    router as cost_resource_baseline_router,
+)
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -234,4 +237,10 @@ app.include_router(
 # Declared policy/evidence only; nothing is copied or restored.
 app.include_router(
     backup_baseline_router,
+)
+
+# Cloud foundation (#129): cost/resource governance baseline.
+# Declared policies/inventory only; nothing is provisioned or deleted.
+app.include_router(
+    cost_resource_baseline_router,
 )
