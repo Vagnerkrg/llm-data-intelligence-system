@@ -207,5 +207,10 @@ app.include_router(
 # No registry is contacted; nothing is published or deleted.
 app.include_router(
     image_lifecycle_router,
+)
+
+# Cloud foundation (#125): declared deployment environment validation.
+# Static validation only; no infrastructure is provisioned.
+app.include_router(
     deployment_env_router,
 )
