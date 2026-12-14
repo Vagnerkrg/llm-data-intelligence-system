@@ -269,3 +269,15 @@ def get_secrets_platform() -> "SecretsPlatform":
     from src.secrets_management.platform import SecretsPlatform
 
     return SecretsPlatform()
+
+
+@lru_cache
+def get_compose_local_platform() -> "ComposeLocalPlatform":
+    """Return the compose local platform singleton (#122).
+
+    Declared-spec validation only; Docker is never executed and no
+    runtime state is invented.
+    """
+    from src.compose_local.platform import ComposeLocalPlatform
+
+    return ComposeLocalPlatform()

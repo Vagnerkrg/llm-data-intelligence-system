@@ -28,6 +28,7 @@ from src.api.routes_release import router as release_router
 from src.api.routes_cloud_architecture import router as cloud_architecture_router
 from src.api.routes_container_runtime import router as container_runtime_router
 from src.api.routes_secrets_management import router as secrets_management_router
+from src.api.routes_compose_local import router as compose_local_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -185,4 +186,10 @@ app.include_router(
 # References only; no secret values are accepted or returned.
 app.include_router(
     secrets_management_router,
+)
+
+# Cloud foundation (#122): declared local Compose validation.
+# Static validation only; Docker is never executed.
+app.include_router(
+    compose_local_router,
 )
