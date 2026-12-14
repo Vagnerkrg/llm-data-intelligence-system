@@ -427,3 +427,14 @@ def get_persistence_platform() -> "PersistencePlatform":
     from src.persistence.platform import PersistencePlatform
 
     return PersistencePlatform()
+
+
+@lru_cache
+def get_telemetry_platform() -> "TelemetryPlatform":
+    """Return the telemetry platform singleton (#135).
+
+    Declared policy only; no route collects or exports telemetry.
+    """
+    from src.telemetry.platform import TelemetryPlatform
+
+    return TelemetryPlatform()

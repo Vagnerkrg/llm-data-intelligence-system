@@ -47,6 +47,7 @@ from src.api.routes_iac_governance import (
 from src.api.routes_ha import router as ha_router
 from src.api.routes_service_comm import router as service_comm_router
 from src.api.routes_persistence import router as persistence_router
+from src.api.routes_telemetry import router as telemetry_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -282,4 +283,10 @@ app.include_router(
 # Declared profiles only; nothing connects to a database or moves data.
 app.include_router(
     persistence_router,
+)
+
+# Cloud first wave (#135): telemetry policy model.
+# Declared catalog/sampling/retention only; no collector or export.
+app.include_router(
+    telemetry_router,
 )
