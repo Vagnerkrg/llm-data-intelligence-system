@@ -329,3 +329,15 @@ def get_deployment_automation_platform() -> "DeploymentAutomation":
     from src.deployment_automation import DeploymentAutomation
 
     return DeploymentAutomation()
+
+
+@lru_cache
+def get_production_health_platform() -> "ProductionHealthPlatform":
+    """Return the production health platform singleton (#127).
+
+    Declared health/readiness model only; no route probes, pages
+    or recovers anything.
+    """
+    from src.production_health.platform import ProductionHealthPlatform
+
+    return ProductionHealthPlatform()
