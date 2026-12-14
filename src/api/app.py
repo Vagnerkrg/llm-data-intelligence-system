@@ -33,6 +33,7 @@ from src.api.routes_cicd_gates import router as cicd_gates_router
 from src.api.routes_image_lifecycle import router as image_lifecycle_router
 from src.api.routes_deployment_env import router as deployment_env_router
 from src.api.routes_deployment_automation import router as deployment_automation_router
+from src.api.routes_production_health import router as production_health_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -220,4 +221,10 @@ app.include_router(
 # Dry-run by default; no real deployment or cloud contact.
 app.include_router(
     deployment_automation_router,
+)
+
+# Cloud foundation (#127): production health & operational readiness.
+# Declared checks/observations only; nothing is probed or recovered.
+app.include_router(
+    production_health_router,
 )
