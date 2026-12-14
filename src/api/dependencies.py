@@ -391,3 +391,15 @@ def get_iac_governance_platform() -> "IacGovernancePlatform":
     from src.iac_governance.platform import IacGovernancePlatform
 
     return IacGovernancePlatform()
+
+
+@lru_cache
+def get_ha_platform() -> "HAPlatform":
+    """Return the HA platform singleton (#132).
+
+    Declared topology/samples only; no route provisions infrastructure
+    or executes failover.
+    """
+    from src.ha.platform import HAPlatform
+
+    return HAPlatform()

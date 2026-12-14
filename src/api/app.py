@@ -44,6 +44,7 @@ from src.api.routes_cloud_security_hardening import (
 from src.api.routes_iac_governance import (
     router as iac_governance_router,
 )
+from src.api.routes_ha import router as ha_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -261,4 +262,10 @@ app.include_router(
 # Declared modules/environments/plans only; nothing is applied.
 app.include_router(
     iac_governance_router,
+)
+
+# Cloud first wave (#132): high availability baseline model.
+# Declared topology/samples only; no failover is executed.
+app.include_router(
+    ha_router,
 )
