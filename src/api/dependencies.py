@@ -245,3 +245,15 @@ def get_cloud_architecture_platform() -> "CloudArchitecturePlatform":
     from src.cloud_architecture.platform import CloudArchitecturePlatform
 
     return CloudArchitecturePlatform()
+
+
+@lru_cache
+def get_container_runtime_platform() -> "ContainerRuntimePlatform":
+    """Return the container runtime platform singleton (#120).
+
+    Local/provider-neutral contract model only; nothing here
+    runs containers or moves real traffic.
+    """
+    from src.container_runtime.platform import ContainerRuntimePlatform
+
+    return ContainerRuntimePlatform()

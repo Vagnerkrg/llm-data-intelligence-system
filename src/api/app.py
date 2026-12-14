@@ -26,6 +26,7 @@ from src.api.routes_bc import router as bc_router
 from src.api.routes_readiness import router as readiness_router
 from src.api.routes_release import router as release_router
 from src.api.routes_cloud_architecture import router as cloud_architecture_router
+from src.api.routes_container_runtime import router as container_runtime_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -171,4 +172,10 @@ app.include_router(
 # Local/provider-neutral model only; nothing provisions cloud.
 app.include_router(
     cloud_architecture_router,
+)
+
+# Cloud foundation (#120): container runtime contract.
+# Local/provider-neutral model only; nothing runs containers.
+app.include_router(
+    container_runtime_router,
 )
