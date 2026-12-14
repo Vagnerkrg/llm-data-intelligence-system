@@ -23,6 +23,7 @@ from src.api.routes_autoscaling import router as autoscaling_router
 from src.api.routes_finops import router as finops_router
 from src.api.routes_dr import router as dr_router
 from src.api.routes_bc import router as bc_router
+from src.api.routes_readiness import router as readiness_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -149,4 +150,10 @@ app.include_router(
 # require human approval; nothing is sent by the system.
 app.include_router(
     bc_router,
+)
+
+# V1.32 (#163): readiness routes — evidence-based local model.
+# A check without fresh evidence is unknown, never assumed ready.
+app.include_router(
+    readiness_router,
 )
