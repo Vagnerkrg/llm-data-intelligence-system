@@ -317,3 +317,15 @@ def get_deployment_env_platform() -> "DeploymentEnvPlatform":
     from src.deployment_env.platform import DeploymentEnvPlatform
 
     return DeploymentEnvPlatform()
+
+
+@lru_cache
+def get_deployment_automation_platform() -> "DeploymentAutomation":
+    """Return the deployment automation singleton (#126).
+
+    Dry-run by default, production requires human approval; no real
+    deployment is executed and no cloud/registry is contacted.
+    """
+    from src.deployment_automation import DeploymentAutomation
+
+    return DeploymentAutomation()
