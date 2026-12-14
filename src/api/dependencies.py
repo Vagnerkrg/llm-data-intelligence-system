@@ -207,3 +207,15 @@ def get_bc_platform() -> "BusinessContinuityPlatform":
     from src.bc.platform import BusinessContinuityPlatform
 
     return BusinessContinuityPlatform()
+
+
+@lru_cache
+def get_readiness_platform() -> "ReadinessPlatform":
+    """Return the readiness platform singleton (V1.32 #163).
+
+    Evidence-based local model only: checks without fresh
+    evidence stay unknown; nothing is assumed ready.
+    """
+    from src.readiness.platform import ReadinessPlatform
+
+    return ReadinessPlatform()
