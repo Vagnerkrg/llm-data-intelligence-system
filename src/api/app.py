@@ -32,6 +32,7 @@ from src.api.routes_compose_local import router as compose_local_router
 from src.api.routes_cicd_gates import router as cicd_gates_router
 from src.api.routes_image_lifecycle import router as image_lifecycle_router
 from src.api.routes_deployment_env import router as deployment_env_router
+from src.api.routes_deployment_automation import router as deployment_automation_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -213,4 +214,10 @@ app.include_router(
 # Static validation only; no infrastructure is provisioned.
 app.include_router(
     deployment_env_router,
+)
+
+# Cloud foundation (#126): safe deployment automation model.
+# Dry-run by default; no real deployment or cloud contact.
+app.include_router(
+    deployment_automation_router,
 )
