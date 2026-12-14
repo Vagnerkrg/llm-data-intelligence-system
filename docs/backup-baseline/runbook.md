@@ -14,3 +14,4 @@
 6. Confira `GET /evaluate` ou a CLI; resolva blockers antes de declarar
    o baseline pronto. Emergência: siga a ordem declarada, nunca restaure
    sobre dados existentes sem aprovação, e preserve `execution_id`.
+
