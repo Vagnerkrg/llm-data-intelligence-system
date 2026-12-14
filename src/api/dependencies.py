@@ -353,3 +353,17 @@ def get_backup_baseline_platform() -> "BackupBaselinePlatform":
     from src.backup_baseline.platform import BackupBaselinePlatform
 
     return BackupBaselinePlatform()
+
+
+@lru_cache
+def get_cost_resource_baseline_platform() -> "CostResourceBaselinePlatform":
+    """Return the cost/resource baseline platform singleton (#129).
+
+    Declared policies/inventory/thresholds only; no route provisions,
+    deletes or bills anything.
+    """
+    from src.cost_resource_baseline.platform import (
+        CostResourceBaselinePlatform,
+    )
+
+    return CostResourceBaselinePlatform()
