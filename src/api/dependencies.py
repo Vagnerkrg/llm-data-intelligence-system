@@ -281,3 +281,15 @@ def get_compose_local_platform() -> "ComposeLocalPlatform":
     from src.compose_local.platform import ComposeLocalPlatform
 
     return ComposeLocalPlatform()
+
+
+@lru_cache
+def get_cicd_gates_platform() -> "CicdGatesPlatform":
+    """Return the CI/CD gates platform singleton (#123).
+
+    Declared gate inventory/validation only; CI is never executed
+    and no workflow file is edited.
+    """
+    from src.cicd_gates.platform import CicdGatesPlatform
+
+    return CicdGatesPlatform()
