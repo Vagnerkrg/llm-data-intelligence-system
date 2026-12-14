@@ -31,6 +31,7 @@ from src.api.routes_secrets_management import router as secrets_management_route
 from src.api.routes_compose_local import router as compose_local_router
 from src.api.routes_cicd_gates import router as cicd_gates_router
 from src.api.routes_image_lifecycle import router as image_lifecycle_router
+from src.api.routes_deployment_env import router as deployment_env_router
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -206,4 +207,5 @@ app.include_router(
 # No registry is contacted; nothing is published or deleted.
 app.include_router(
     image_lifecycle_router,
+    deployment_env_router,
 )
