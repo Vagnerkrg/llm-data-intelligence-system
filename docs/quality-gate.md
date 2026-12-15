@@ -27,10 +27,8 @@ público conferível (CloudWalk) e fontes obrigatórias.
 - Métrica repetível registrada no arquivo: `mean_case_score` — média
   das notas por caso (fatos encontrados / fatos esperados; sem fontes
   vale metade; sem amostras, `insufficient_data`).
-- Alvo mínimo registrado: **0,80**, status `pending_owner_approval`.
-  É proposta para decisão do Vagner, não aprovação: enquanto não for
-  aprovado, o gate bloqueia `meets_target`/cobrança mesmo com nota
-  máxima. Rebaixar exige motivo registrado + aprovação.
+- Alvo mínimo registrado: **0,80**, status `approved` (aprovado pelo Vagner em 2026-12-14).
+  Rebaixar exige motivo registrado + aprovação.
 - `src/quality/dataset.py`: carrega e valida o conjunto (ids únicos,
   fonte declarada, regex válida, alvo no intervalo).
 - `scripts/quality_round.py`: rodada repetível a partir de um arquivo
@@ -55,7 +53,7 @@ python scripts/quality_round.py --answers answers.json \
   rodada. Qualidade só será declarada com relatório de rodada real
   (respostas coletadas da rota autenticada no servidor, datasets
   carregados) atingindo o alvo aprovado.
-- Próximos passos: Vagner aprova/ajusta o alvo 0,80; coletar respostas
+- Próximos passos: coletar respostas
   dos 11 casos no servidor; rodar, registrar o relatório e repetir a
   cada mudança relevante (regressão detectável).
 

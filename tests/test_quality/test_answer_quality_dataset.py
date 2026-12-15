@@ -64,21 +64,19 @@ def test_dataset_loads_versioned_with_provenance():
     assert ds.metric["name"] == "mean_case_score"
 
 
-def test_registered_target_is_proposal_not_approval():
+def test_registered_target_is_approved_by_owner():
     ds = load_dataset()
     assert ds.target.minimum == 0.8
-    assert ds.target.approved_by_owner is False
-    assert ds.target_status == "pending_owner_approval"
+    assert ds.target.approved_by_owner is True
+    assert ds.target_status == "approved"
 
 
-def test_golden_answers_score_full_but_gate_waits_for_approval():
+def test_golden_answers_score_full_with_approved_target():
     ds = load_dataset()
     round_ = run_round("fixture", ds.version, ds.cases, GOLDEN, target=ds.target)
     assert round_.samples == 11
     assert round_.mean_score == 1.0
-    # Perfect fixture still cannot declare quality: target not approved.
-    assert round_.report["verdict"] == "below_target"
-    assert round_.report["blocked_reason"] == "target_not_approved_by_owner"
+    assert round_.report["verdict"] == "meets_target"
 
 
 def test_approved_target_meets_and_metric_is_repeatable():
@@ -155,16 +153,16 @@ def test_runner_reports_and_exit_codes(tmp_path, capsys):
         encoding="utf-8",
     )
     out = tmp_path / "report.json"
-    # Target pending approval -> exit 1, report still written with coverage.
+    # Approved target + perfect fixture -> exit 0, report written.
     code = quality_round.main(
         ["--answers", str(answers), "--round-id", "fixture-r1", "--out", str(out)]
     )
-    assert code == 1
+    assert code == 0
     report = json.loads(out.read_text(encoding="utf-8"))
     assert report["dataset_version"] == "answer-quality-v1"
     assert report["coverage"] == "11/11"
     assert report["mean_score"] == 1.0
-    assert report["target_status"] == "pending_owner_approval"
+    assert report["target_status"] == "approved"
     capsys.readouterr()
 
 
