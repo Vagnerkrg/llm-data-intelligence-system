@@ -72,10 +72,11 @@ produto. Fases concluídas na `main`:
 - **Segurança e governança (V1.30):** autenticação por chave de API, escopo
   somente-leitura, rate limiting, headers de segurança, erros canônicos e
   log de auditoria.
-- **Fundação de nuvem/deploy (V1.32, parcial):** Docker/Compose, manifests
+- **Fundação de nuvem/deploy (V1.32):** Docker/Compose, manifests
   Kubernetes, configuração validada fail-closed, CI/CD com deploy por
-  ambiente, observabilidade e cache/fila. A integração completa segue no
-  roadmap.
+  ambiente, observabilidade e cache/fila. A frente cloud foundation
+  (#119–#131) foi integrada; a primeira onda cloud (#132–#149) está em
+  integração (#132–#135 já na `main`).
 - **Fase 2 — Usuários (#194–#199):** conta única pessoal + corporativo,
   cadastro/login/recuperação, sessões com token guardado só como hash,
   planos e cotas, medição de uso auditável (hash encadeado) e permissões
@@ -95,8 +96,8 @@ produto. Fases concluídas na `main`:
 **CI:** a suíte completa roda antes de cada merge, incluindo deploy de
 production com gate fail-closed (chaves reais só em secrets, nunca no
 código). Última contagem completa verificada e sincronizada:
-**2.200+ testes automatizados** na main (piso verificado em 2026-12-13:
-2.201 funções de teste + parametrizações, suíte completa verde na CI antes
+**2.400+ testes automatizados** na main (piso verificado em 2026-12-14:
+2.467 funções de teste + parametrizações, suíte completa verde na CI antes
 de cada merge). A contagem exata coletada fica para a issue #248.
 
 **Servidor beta:** o produto roda em bancada própria (um Moto G7 dedicado
