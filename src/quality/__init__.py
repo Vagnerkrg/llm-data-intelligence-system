@@ -11,6 +11,7 @@ from src.quality.answer_evaluation import (
     evaluate_run,
     server_run_gate,
 )
+from src.quality.dataset import DEFAULT_DATASET_PATH, QualityDataset, load_dataset
 from src.quality.quality_gate import (
     QualityRound,
     QualityTarget,
@@ -25,8 +26,10 @@ __all__ = [
     "REQUIRED_SECRET_NAMES",
     "VERDICTS",
     "CaseResult",
+    "DEFAULT_DATASET_PATH",
     "EvalCase",
     "ExpectedFact",
+    "QualityDataset",
     "QualityRound",
     "QualityTarget",
     "change_target",
@@ -34,6 +37,7 @@ __all__ = [
     "detect_regression",
     "evaluate_case",
     "evaluate_run",
+    "load_dataset",
     "run_round",
     "server_run_gate",
 ]
