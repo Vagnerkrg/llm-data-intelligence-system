@@ -76,11 +76,27 @@ CLOUDWALK_CASES = (
 )
 
 
+_THOUSANDS_SPACE = re.compile(r"(?<=\d)[\u00a0\u2000-\u200a\u202f ](?=\d)")
+
+
+def normalize_answer(answer: str) -> str:
+    """Canonicalise thousands separators before fact matching.
+
+    LLMs commonly write pt-BR thousands with a thin/no-break space
+    ("1\u2009393 linhas", "US$ 135\u2009376,06"). Removing that space
+    ("1393") breaks patterns that expect a separator ("1[.,]393") and
+    scored a correct answer as 0 in the 2026-12-15 round (issue #242).
+    Replacing digit-space-digit with "." keeps the grouping visible.
+    """
+    return _THOUSANDS_SPACE.sub(".", answer or "")
+
+
 def evaluate_case(case: EvalCase, answer: str, sources: list[str]) -> CaseResult:
     missing = []
     found = 0
+    normalized = normalize_answer(answer)
     for fact in case.facts:
-        if any(re.search(p, answer or "", re.IGNORECASE) for p in fact.patterns):
+        if any(re.search(p, normalized, re.IGNORECASE) for p in fact.patterns):
             found += 1
         else:
             missing.append(fact.label)

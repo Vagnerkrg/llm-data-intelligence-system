@@ -48,13 +48,18 @@ class IntelligenceSystem:
             if not isinstance(item, dict):
                 continue
             metadata = item.get("metadata") or {}
-            sources.append(
-                {
-                    "source": metadata.get("source", "unknown"),
-                    "type": metadata.get("type", "unknown"),
-                    "score": item.get("score"),
-                }
-            )
+            # "source" alone is a generic category (products/customers/
+            # summary) in the public-test index; dataset/file/title are
+            # what make a citation auditable (issue #242 quality round).
+            entry = {
+                "source": metadata.get("source", "unknown"),
+                "type": metadata.get("type", "unknown"),
+                "score": item.get("score"),
+            }
+            for key in ("dataset", "file", "title"):
+                if metadata.get(key):
+                    entry[key] = metadata[key]
+            sources.append(entry)
         return sources
 
     def ask(self, question: str):

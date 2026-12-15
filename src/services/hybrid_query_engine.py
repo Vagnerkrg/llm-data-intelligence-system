@@ -60,11 +60,31 @@ class HybridQueryEngine:
         if route_type == "analysis":
             self.logger.info("[HYBRID_QUERY] Executing analysis pipeline.")
 
-            analysis_result = self.analysis_agent.run(question)
+            analysis_result = self._run_analysis(question)
+
+            if self._is_valid_analysis(analysis_result):
+                return {
+                    "route": "analysis",
+                    "result": self.decision_engine.decide(None, analysis_result),
+                }
+
+            # Quality round 2026-12-15 (issue #242): numeric questions
+            # ("quantos/total/media/maior...") route here, but the analysis
+            # agent only recognises a few hard-coded patterns and returns
+            # operation="unknown" for the rest. Without a fallback the
+            # user got "Nao foi possivel processar a pergunta." even when
+            # the indexed documents contained the answer. Fall back to
+            # RAG instead of giving up.
+            self.logger.warning(
+                "[HYBRID_QUERY] Analysis unavailable; falling back to RAG."
+            )
+
+            rag_result = self.rag_engine.query(question)
 
             return {
-                "route": "analysis",
-                "result": self.decision_engine.decide(None, analysis_result),
+                "route": "rag",
+                "fallback_from": "analysis",
+                "result": self.decision_engine.decide(rag_result, None),
             }
 
         if route_type == "hybrid":
@@ -72,7 +92,9 @@ class HybridQueryEngine:
 
             rag_result = self.rag_engine.query(question)
 
-            analysis_result = self.analysis_agent.run(question)
+            # A failing analysis agent (e.g. dataset file missing on the
+            # server) must not discard a usable RAG answer.
+            analysis_result = self._run_analysis(question)
 
             decision = self.decision_engine.decide(rag_result, analysis_result)
 
@@ -89,3 +111,20 @@ class HybridQueryEngine:
                 "answer": "Não foi possível processar a pergunta.",
             },
         }
+
+
+    def _run_analysis(self, question: str):
+        """Run the analysis agent; failure means "no analysis", not 500."""
+        try:
+            return self.analysis_agent.run(question)
+        except Exception as error:  # noqa: BLE001 - fallback is the point
+            self.logger.warning(
+                f"[HYBRID_QUERY] Analysis agent failed: {error!r}"
+            )
+            return None
+
+    @staticmethod
+    def _is_valid_analysis(analysis_result) -> bool:
+        if not isinstance(analysis_result, dict) or not analysis_result:
+            return False
+        return analysis_result.get("operation") != "unknown"

@@ -80,3 +80,21 @@ def test_evaluation_is_repeatable():
     assert evaluate_run(CLOUDWALK_CASES, answers, target=0.5) == evaluate_run(
         CLOUDWALK_CASES, answers, target=0.5
     )
+
+
+def test_thin_space_thousands_separator_matches_fact():
+    # Issue #242 round 2026-12-15: the LLM wrote "1\u2009393 linhas" /
+    # "135\u2009376,06" (thin space) and a correct answer scored 0.
+    from src.quality.answer_evaluation import EvalCase, ExpectedFact
+
+    case = EvalCase(
+        "superstore-discount",
+        "Qual o resultado das linhas com desconto de 30% ou mais?",
+        (
+            ExpectedFact("1.393 linhas", (r"1[.,]393",)),
+            ExpectedFact("prejuizo 135.376", (r"135[.,]376",)),
+        ),
+    )
+    answer = "Totalizam 1\u2009393 linhas, lucro de US$ \u2212135\u2009376,06."
+    r = evaluate_case(case, answer, ["superstore.csv"])
+    assert r.score == 1.0 and r.missing == []
