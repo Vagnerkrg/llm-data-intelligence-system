@@ -161,6 +161,12 @@ qualquer merge na `main`.
   pagamento, quando aprovado.
 - Webhooks de pagamento serão assinados e idempotentes: evento repetido ou
   forjado não libera acesso.
+- Arquitetura, políticas e responsabilidades de segurança e governança
+  estão consolidadas em
+  [`docs/security-governance/architecture.md`](docs/security-governance/architecture.md),
+  com procedimentos operacionais em
+  [`docs/security-governance/runbook.md`](docs/security-governance/runbook.md)
+  (issue #100).
 
 ## Roadmap
 
