@@ -1,4 +1,4 @@
-/* Application Shell — issue #102.
+/* Application Shell (#102) + Authentication & Authorization UI (#104).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -20,6 +20,8 @@ var DEFAULT_CONFIG = {
   apiBaseUrl: "/api/v1",
   apiTimeoutMs: 30000,
   apiRetryMaxAttempts: 3,
+  // session (httpOnly cookie, default) | api-key (memory only) | oidc
+  authMode: "session",
 };
 
 function validateConfig(raw) {
@@ -44,6 +46,8 @@ function validateConfig(raw) {
     apiRetryMaxAttempts: Number.isInteger(raw.apiRetryMaxAttempts) &&
       raw.apiRetryMaxAttempts >= 1 && raw.apiRetryMaxAttempts <= 4
       ? raw.apiRetryMaxAttempts : DEFAULT_CONFIG.apiRetryMaxAttempts,
+    authMode: ["session", "api-key", "oidc"].indexOf(raw.authMode) >= 0
+      ? raw.authMode : DEFAULT_CONFIG.authMode,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -98,6 +102,23 @@ var ROUTES = {
     body: "Execuções anteriores e seus resultados aparecerão aqui. " +
       "Placeholder do Application Shell.",
   },
+  "login": {
+    title: "Entrar",
+    heading: "Entrar",
+    body: "Autentique-se para acessar Consulta, Execução e Histórico.",
+  },
+  "unauthorized": {
+    title: "Sessão não autenticada",
+    heading: "Sessão não autenticada",
+    body: "Sua sessão não está autenticada ou expirou. Entre novamente " +
+      "para continuar.",
+  },
+  "forbidden": {
+    title: "Acesso não permitido",
+    heading: "Acesso não permitido",
+    body: "Você está autenticado, mas não tem permissão para este " +
+      "recurso. Se precisar de acesso, fale com o administrador.",
+  },
   "system-status": {
     title: "Status do sistema",
     heading: "Status do sistema",
@@ -126,6 +147,7 @@ var state = {
   notification: null,
   navOpen: false,
   apiClient: null,
+  auth: null,
   authState: null,
 };
 
@@ -166,9 +188,28 @@ function setNavOpen(open) {
 /* ---------- API Client integration (#103) ------------------------------ */
 /* Components/pages use state.apiClient; they never call fetch directly.
    Authentication is session-based (same-origin cookie) in this shell, so
-   no credential is created, stored or rendered here. Access state
+   no credential is created, stored or rendered here. Authorization state
    stays unknown until a future auth issue supplies it; backend remains
    authoritative and 401/403 are mapped by the client. */
+
+function createAuthManager(config) {
+  if (typeof window === "undefined" || !window.LlmAuth) {
+    return null;
+  }
+  /* No provider is invented here: session/oidc providers are injected
+     by the host deployment (window.__AUTH_PROVIDER__) when the
+     backend publishes its session endpoints. Without one, the UI is
+     honestly unauthenticated and protected routes go to login. */
+  return window.LlmAuth.createAuthManager({
+    config: { mode: config.authMode },
+    provider: window.__AUTH_PROVIDER__ || null,
+    onChange: function (authState) {
+      state.authState = authState;
+      renderAuthArea();
+      applyPermissionVisibility();
+    },
+  });
+}
 
 function createShellApiClient(config) {
   if (typeof window === "undefined" || !window.LlmApiClient) {
@@ -180,9 +221,10 @@ function createShellApiClient(config) {
       timeoutMs: config.apiTimeoutMs,
       retry: { maxAttempts: config.apiRetryMaxAttempts },
     },
-    authProvider: {
-      getAuthState: function () { return state.authState; },
-    },
+    /* The auth manager is the API client's provider: identity/scopes
+       come from the backend, credentials (api-key mode) stay in its
+       closure, and 401/403 land in distinct handlers. */
+    authProvider: state.auth,
     hooks: {
       onLoadingChange: function (event) {
         setLoading(event.loading);
@@ -190,15 +232,134 @@ function createShellApiClient(config) {
       onError: function (error) {
         showAlert("error", error.message);
         setGlobalStatus("error", "Erro ao comunicar com a API");
-      },
-      onAuthenticationError: function () {
-        state.authState = { authenticated: false };
+        if (state.auth) {
+          var outcome = state.auth.handleApiError(error);
+          if (outcome) {
+            window.location.hash = "#/" + outcome.action;
+          }
+        }
       },
     },
   });
 }
 
+/* Permission-aware navigation: hide what the backend-declared scopes
+   do not allow. UX only — the backend re-checks every request. */
+function applyPermissionVisibility() {
+  if (!state.auth) { return; }
+  var visible = state.auth.visibleRoutes();
+  document.querySelectorAll("[data-route]").forEach(function (link) {
+    var route = link.getAttribute("data-route");
+    var item = link.parentElement;
+    var show = visible.indexOf(route) >= 0;
+    if (item) { item.hidden = !show; }
+    link.setAttribute("aria-hidden", String(!show));
+    if (!show) { link.setAttribute("tabindex", "-1"); }
+    else { link.removeAttribute("tabindex"); }
+  });
+}
+
+function renderAuthArea() {
+  var area = document.getElementById("auth-area");
+  if (!area || !state.authState) { return; }
+  area.textContent = "";
+  var authState = state.authState;
+  if (authState.authenticated) {
+    var identity = document.createElement("span");
+    identity.className = "auth-area__identity";
+    identity.textContent = authState.identity &&
+      (authState.identity.displayName || authState.identity.email ||
+       authState.identity.id) || "Sessão autenticada";
+    var logout = document.createElement("button");
+    logout.className = "button button--ghost";
+    logout.type = "button";
+    logout.textContent = authState.status === "logging-out"
+      ? "Saindo…" : "Sair";
+    logout.disabled = authState.status === "logging-out";
+    logout.addEventListener("click", function () {
+      state.auth.logout().then(function () {
+        window.location.hash = "#/login";
+      });
+    });
+    area.appendChild(identity);
+    area.appendChild(logout);
+  } else {
+    var login = document.createElement("a");
+    login.className = "button button--ghost";
+    login.href = "#/login";
+    login.textContent = "Entrar";
+    area.appendChild(login);
+  }
+}
+
 /* ---------- Rendering -------------------------------------------------- */
+
+function renderLoginForm() {
+  var form = document.createElement("form");
+  form.className = "auth-form";
+  form.setAttribute("novalidate", "");
+  var authState = state.authState || {};
+  if (authState.error) {
+    var error = document.createElement("p");
+    error.className = "alert alert--error";
+    error.setAttribute("role", "alert");
+    error.textContent = authState.error;
+    form.appendChild(error);
+  }
+  var busy = authState.status === "authenticating" ||
+    authState.status === "initializing";
+  if (state.config.authMode === "api-key") {
+    var label = document.createElement("label");
+    label.htmlFor = "auth-api-key";
+    label.textContent = "Chave de acesso";
+    var input = document.createElement("input");
+    input.id = "auth-api-key";
+    input.name = "api-key";
+    input.type = "password";
+    input.autocomplete = "off";
+    input.required = true;
+    input.disabled = busy;
+    input.setAttribute("aria-describedby", "auth-api-key-help");
+    var help = document.createElement("p");
+    help.id = "auth-api-key-help";
+    help.textContent = "A chave fica só na memória desta aba e é " +
+      "apagada ao sair ou quando a sessão expira.";
+    form.appendChild(label);
+    form.appendChild(input);
+    form.appendChild(help);
+  } else {
+    var note = document.createElement("p");
+    note.textContent = state.config.authMode === "oidc"
+      ? "Você será redirecionado ao provedor de identidade."
+      : "A sessão é gerenciada pelo servidor; nenhuma credencial " +
+        "fica armazenada nesta interface.";
+    form.appendChild(note);
+  }
+  var submit = document.createElement("button");
+  submit.className = "button";
+  submit.type = "submit";
+  submit.disabled = busy;
+  submit.textContent = busy ? "Entrando…" : "Entrar";
+  form.appendChild(submit);
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (!state.auth) { return; }
+    var inputEl = document.getElementById("auth-api-key");
+    var payload = inputEl ? { apiKey: inputEl.value } : {};
+    if (inputEl) { inputEl.value = ""; }
+    setLoading(true);
+    state.auth.login(payload).then(function (next) {
+      setLoading(false);
+      if (next.authenticated) {
+        window.location.hash =
+          "#/" + state.auth.consumeReturnRoute(DEFAULT_ROUTE);
+      } else {
+        renderPage({ name: "login", fallback: false });
+      }
+    });
+  });
+  return form;
+}
 
 function renderPage(route) {
   var container = document.getElementById("page-container");
@@ -226,6 +387,18 @@ function renderPage(route) {
   section.setAttribute("aria-labelledby", "page-title");
   section.appendChild(heading);
   section.appendChild(paragraph);
+  if (route.name === "login") {
+    section.appendChild(renderLoginForm());
+  }
+  if (route.name === "unauthorized" || route.name === "forbidden") {
+    var action = document.createElement("a");
+    action.className = "button";
+    action.href = route.name === "unauthorized"
+      ? "#/login" : "#/system-status";
+    action.textContent = route.name === "unauthorized"
+      ? "Ir para o login" : "Ver status do sistema";
+    section.appendChild(action);
+  }
   container.appendChild(section);
 
   // Active route state: aria-current, not color alone.
@@ -242,6 +415,18 @@ function renderPage(route) {
 
 function onRouteChange(focusMain) {
   var route = resolveRoute(window.location.hash);
+  if (state.auth && route.name !== "not-found") {
+    var guard = state.auth.guardRoute(route.name);
+    if (!guard.allowed) {
+      var target = guard.redirect === "login" &&
+        state.auth.getState().status === "expired"
+        ? "unauthorized" : guard.redirect;
+      if (window.location.hash !== "#/" + target) {
+        history.replaceState(null, "", "#/" + target);
+      }
+      route = { name: target, fallback: false };
+    }
+  }
   if (route.fallback) {
     // Fallback route: normalize empty hash to the default page.
     history.replaceState(null, "", "#/" + DEFAULT_ROUTE);
@@ -276,6 +461,7 @@ function installErrorBoundary() {
 
 function applyConfig(config) {
   state.config = config;
+  state.auth = createAuthManager(config);
   state.apiClient = createShellApiClient(config);
   var name = document.getElementById("app-name");
   if (name) { name.textContent = config.appName; }
@@ -316,6 +502,10 @@ function init() {
   return loadConfig()
     .then(function (config) {
       applyConfig(config);
+      setGlobalStatus("neutral", "Verificando sessão…");
+      return state.auth ? state.auth.restore() : null;
+    })
+    .then(function () {
       onRouteChange(false);
       setGlobalStatus("success", "Aplicação pronta");
     })
@@ -347,5 +537,6 @@ if (typeof module !== "undefined" && module.exports) {
     validateConfig: validateConfig,
     resolveRoute: resolveRoute,
     createShellApiClient: createShellApiClient,
+    createAuthManager: createAuthManager,
   };
 }

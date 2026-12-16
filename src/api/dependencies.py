@@ -622,3 +622,16 @@ def get_ui_api_client_platform() -> "UiApiClientPlatform":
     from src.ui_api_client.platform import UiApiClientPlatform
 
     return UiApiClientPlatform(UiApiClientConfig.from_env())
+
+
+def get_ui_auth_platform() -> "UiAuthPlatform":
+    """Authentication & Authorization UI gate platform (#104).
+
+    Declared-evidence gate only; the backend remains the authority
+    for authentication and authorization. No credential value is
+    accepted or stored by this platform.
+    """
+    from src.ui_auth.config import UiAuthConfig
+    from src.ui_auth.platform import UiAuthPlatform
+
+    return UiAuthPlatform(UiAuthConfig.from_env())

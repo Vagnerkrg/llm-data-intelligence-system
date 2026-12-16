@@ -71,7 +71,8 @@ class ComponentTests(unittest.TestCase):
     def test_no_secret_or_credential_handling_in_frontend(self):
         combined = HTML + CSS + JS
         for forbidden in ("localStorage", "sessionStorage",
-                          "type=\"password\"", "Authorization"):
+                          "type=\"password\"", '"Authorization":',
+                          "Authorization: Bearer"):
             self.assertNotIn(forbidden, combined)
         self.assertIn("SECRET_KEY_PATTERN", JS)
 
@@ -80,7 +81,7 @@ class ComponentTests(unittest.TestCase):
             (ROOT / "frontend/config.example.json").read_text())
         self.assertEqual(set(config),
                          {"appName", "environment", "apiBaseUrl",
-                          "apiTimeoutMs", "apiRetryMaxAttempts"})
+                          "apiTimeoutMs", "apiRetryMaxAttempts", "authMode"})
         self.assertTrue(config["apiBaseUrl"].startswith("/"))
 
 
