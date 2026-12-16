@@ -596,3 +596,16 @@ def get_ui_architecture_platform() -> "UiArchitecturePlatform":
     from src.ui_architecture.platform import UiArchitecturePlatform
 
     return UiArchitecturePlatform(UiArchitectureConfig.from_env())
+
+
+@lru_cache
+def get_ui_shell_platform() -> "UiShellPlatform":
+    """Return the UI application-shell gate singleton (#102).
+
+    Declared shell coverage only; ready never proves a deployed UI
+    is accessible or secure.
+    """
+    from src.ui_shell.config import UiShellConfig
+    from src.ui_shell.platform import UiShellPlatform
+
+    return UiShellPlatform(UiShellConfig.from_env())
