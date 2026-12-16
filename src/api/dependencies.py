@@ -558,3 +558,15 @@ def get_governance_platform() -> "GovernancePlatform":
     from src.governance.platform import GovernancePlatform
 
     return GovernancePlatform(GovernanceConfig.from_env())
+
+
+@lru_cache
+def get_security_suite_platform() -> "SecuritySuitePlatform":
+    """Return the security-suite gate singleton (#99).
+
+    Declared evidence only; ready never proves no bypass exists.
+    """
+    from src.security_suite.config import SecuritySuiteConfig
+    from src.security_suite.platform import SecuritySuitePlatform
+
+    return SecuritySuitePlatform(SecuritySuiteConfig.from_env())
