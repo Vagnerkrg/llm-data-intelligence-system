@@ -19,7 +19,7 @@ def test_manifest_has_installability_fields():
 
 def test_manifest_json_roundtrip():
     parsed = json.loads(PwaConfig().manifest_json())
-    assert parsed["name"] == "LLM Data Intelligence"
+    assert parsed["name"] == "Pergunta aí"
 
 
 def test_invalid_display_is_rejected():

@@ -17,8 +17,8 @@ VALID_DISPLAYS = ("standalone", "fullscreen", "minimal-ui", "browser")
 
 @dataclass(frozen=True)
 class PwaConfig:
-    name: str = "LLM Data Intelligence"
-    short_name: str = "LLM Data"
+    name: str = "Pergunta aí"
+    short_name: str = "Pergunta aí"
     start_url: str = "/"
     scope: str = "/"
     display: str = "standalone"
@@ -30,8 +30,12 @@ class PwaConfig:
     )
     icons: tuple = field(
         default_factory=lambda: (
-            {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
-            {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/assets/branding/app/pwa-192.png", "sizes": "192x192",
+             "type": "image/png", "purpose": "any"},
+            {"src": "/assets/branding/app/pwa-512.png", "sizes": "512x512",
+             "type": "image/png", "purpose": "any"},
+            {"src": "/assets/branding/app/pwa-maskable-512.png",
+             "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
         )
     )
 
@@ -58,6 +62,8 @@ class PwaConfig:
         sizes = {icon.get("sizes") for icon in self.icons}
         if "192x192" not in sizes or "512x512" not in sizes:
             errors.append("icons must include 192x192 and 512x512")
+        if not any(icon.get("purpose") == "maskable" for icon in self.icons):
+            errors.append("icons must include a maskable icon")
         return errors
 
     def manifest(self) -> dict:

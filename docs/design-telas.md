@@ -14,3 +14,7 @@ O PR #301 entregou tokens + especificação das telas. A renderização HTML rea
 - Acessibilidade: `lang="pt-BR"`, labels ligados aos campos, foco visível, `prefers-reduced-motion`, alvos ≥ 44px, medidor com `role="progressbar"`. Texto externo sempre escapado (sem injeção de HTML).
 
 Gap honesto restante: ligar estes renderizadores às rotas/servidor reais e registrar a comparação visual lado a lado com os mockups aprovados (screenshot) — a issue #257 segue aberta até essa prova.
+
+## Artes aplicadas (2026-12-16)
+
+Ícones/favicon/apple-touch/OG do pacote oficial ligados no `<head>` das telas e no manifest (nome Pergunta aí, maskable). Detalhe e materialização em `docs/artes-aplicadas.md`.

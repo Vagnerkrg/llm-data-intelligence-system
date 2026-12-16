@@ -77,6 +77,16 @@ def _page(title: str, body: str) -> str:
     return (
         '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<meta name="theme-color" content="{TOKENS.background}">'
+        '<link rel="manifest" href="/manifest.webmanifest">'
+        '<link rel="icon" type="image/png" sizes="32x32" '
+        'href="/assets/branding/app/favicon-32.png">'
+        '<link rel="icon" type="image/png" sizes="16x16" '
+        'href="/assets/branding/app/favicon-16.png">'
+        '<link rel="apple-touch-icon" sizes="180x180" '
+        'href="/assets/branding/app/apple-touch-180.png">'
+        '<meta property="og:image" '
+        'content="/assets/branding/redes/og-1200x630.png">'
         f"<title>{_esc(title)} · {_esc(BRAND_NAME)}</title>"
         f"<style>{base_css()}</style></head><body>{body}</body></html>"
     )

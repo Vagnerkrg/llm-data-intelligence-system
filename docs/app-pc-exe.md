@@ -53,3 +53,7 @@ pyinstaller packaging/windows/pergunta-ai.spec
 
 Fixar (pin) as versões de `requirements-desktop.txt` só depois desse
 build provado.
+
+## Artes aplicadas (2026-12-16)
+
+A receita `pergunta-ai.spec` materializa `pergunta-ai.ico`, splash e imagens do instalador de `assets/branding/exe/` (hash conferido) e usa o ícone oficial no executável. Build Windows real segue pendente (#249). Detalhe em `docs/artes-aplicadas.md`.
