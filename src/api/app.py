@@ -72,6 +72,9 @@ from src.api.routes_input_security import (
 from src.api.routes_config_security import (
     router as config_security_router,
 )
+from src.api.routes_data_protection import (
+    router as data_protection_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -377,4 +380,11 @@ app.include_router(
 # proves no secret exists anywhere. Reads: read key; mutations: execute.
 app.include_router(
     config_security_router,
+)
+
+# Data protection & secure logging (#96): classification-driven
+# redaction/masking, secure formatters, prompt/response minimization.
+# No route echoes a secret value; ready never proves no leak exists.
+app.include_router(
+    data_protection_router,
 )

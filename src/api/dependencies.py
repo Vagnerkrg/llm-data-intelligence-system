@@ -519,3 +519,16 @@ def get_config_security_platform() -> "ConfigSecurityPlatform":
     from src.config_security.platform import ConfigSecurityPlatform
 
     return ConfigSecurityPlatform(ConfigSecurityConfig.from_env())
+
+
+@lru_cache
+def get_data_protection_platform() -> "DataProtectionPlatform":
+    """Return the data-protection platform singleton (#96).
+
+    Declared baseline only; declarations carry metadata, never
+    sensitive content, and ready never proves no leak at runtime.
+    """
+    from src.data_protection.config import DataProtectionConfig
+    from src.data_protection.platform import DataProtectionPlatform
+
+    return DataProtectionPlatform(DataProtectionConfig.from_env())
