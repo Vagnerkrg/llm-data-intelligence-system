@@ -90,6 +90,9 @@ from src.api.routes_security_docs import (
 from src.api.routes_ui_architecture import (
     router as ui_architecture_router,
 )
+from src.api.routes_ui_shell import (
+    router as ui_shell_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -434,4 +437,10 @@ app.include_router(
 # design tokens. Ready never proves the shipped UI matches the blueprint.
 app.include_router(
     ui_architecture_router,
+)
+
+# UI application shell (#102): shell frontend files plus declared
+# coverage gate. Ready never proves a deployed UI is accessible/secure.
+app.include_router(
+    ui_shell_router,
 )
