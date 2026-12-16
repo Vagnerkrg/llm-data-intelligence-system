@@ -480,3 +480,16 @@ def get_security_architecture_platform() -> "SecurityArchitecturePlatform":
     )
 
     return SecurityArchitecturePlatform()
+
+
+@lru_cache
+def get_authentication_platform() -> "AuthenticationBaselinePlatform":
+    """Return the authentication baseline platform singleton (#92).
+
+    Declared baseline only; no route accepts credential values or
+    authenticates anyone, and ready never proves protection.
+    """
+    from src.authentication.config import AuthenticationConfig
+    from src.authentication.platform import AuthenticationBaselinePlatform
+
+    return AuthenticationBaselinePlatform(AuthenticationConfig.from_env())
