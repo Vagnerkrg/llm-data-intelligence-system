@@ -493,3 +493,16 @@ def get_authentication_platform() -> "AuthenticationBaselinePlatform":
     from src.authentication.platform import AuthenticationBaselinePlatform
 
     return AuthenticationBaselinePlatform(AuthenticationConfig.from_env())
+
+
+@lru_cache
+def get_authorization_platform() -> "AuthorizationPlatform":
+    """Return the authorization platform singleton (#93).
+
+    Declared baseline only; deny-by-default over declared policies,
+    no credential values, ready never proves runtime protection.
+    """
+    from src.authorization.config import AuthorizationConfig
+    from src.authorization.platform import AuthorizationPlatform
+
+    return AuthorizationPlatform(AuthorizationConfig.from_env())
