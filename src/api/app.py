@@ -60,6 +60,9 @@ from src.api.routes_security_architecture import (
 from src.api.routes_authentication import (
     router as authentication_router,
 )
+from src.api.routes_authorization import (
+    router as authorization_router,
+)
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -336,4 +339,13 @@ app.include_router(
 # proves an endpoint is protected. Reads: read key; mutations: execute.
 app.include_router(
     authentication_router,
+)
+
+# Authorization & access control (#93): declared baseline only,
+# complementing authentication (#92). Deny-by-default evaluation over
+# declared policies; no runtime endpoint is rewired through
+# AuthorizationService yet and ready never proves protection.
+# Reads: read key; mutations: execute scope.
+app.include_router(
+    authorization_router,
 )
