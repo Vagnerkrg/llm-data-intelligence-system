@@ -75,6 +75,9 @@ from src.api.routes_config_security import (
 from src.api.routes_data_protection import (
     router as data_protection_router,
 )
+from src.api.routes_audit_trail import (
+    router as audit_trail_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -387,4 +390,11 @@ app.include_router(
 # No route echoes a secret value; ready never proves no leak exists.
 app.include_router(
     data_protection_router,
+)
+
+# Audit trail & governance events (#97): structured, sanitized,
+# hash-chained events independent from operational logging.
+# Ready never proves every runtime action is audited.
+app.include_router(
+    audit_trail_router,
 )

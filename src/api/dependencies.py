@@ -532,3 +532,16 @@ def get_data_protection_platform() -> "DataProtectionPlatform":
     from src.data_protection.platform import DataProtectionPlatform
 
     return DataProtectionPlatform(DataProtectionConfig.from_env())
+
+
+@lru_cache
+def get_audit_trail_service() -> "AuditTrailService":
+    """Return the audit-trail service singleton (#97).
+
+    Structured, sanitized, hash-chained governance events;
+    ready never proves every runtime action is audited.
+    """
+    from src.audit_trail.config import AuditTrailConfig
+    from src.audit_trail.platform import AuditTrailService
+
+    return AuditTrailService(AuditTrailConfig.from_env())
