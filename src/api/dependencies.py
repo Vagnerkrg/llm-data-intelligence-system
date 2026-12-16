@@ -583,3 +583,16 @@ def get_security_docs_platform() -> "SecurityDocsPlatform":
     from src.security_docs.platform import SecurityDocsPlatform
 
     return SecurityDocsPlatform(SecurityDocsConfig.from_env())
+
+
+@lru_cache
+def get_ui_architecture_platform() -> "UiArchitecturePlatform":
+    """Return the UI-architecture gate singleton (#101).
+
+    Declared blueprint coverage only; ready never proves the shipped
+    UI matches the blueprint, tokens, or accessibility requirements.
+    """
+    from src.ui_architecture.config import UiArchitectureConfig
+    from src.ui_architecture.platform import UiArchitecturePlatform
+
+    return UiArchitecturePlatform(UiArchitectureConfig.from_env())

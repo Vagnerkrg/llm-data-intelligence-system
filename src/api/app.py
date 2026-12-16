@@ -87,6 +87,9 @@ from src.api.routes_security_suite import (
 from src.api.routes_security_docs import (
     router as security_docs_router,
 )
+from src.api.routes_ui_architecture import (
+    router as ui_architecture_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -425,4 +428,10 @@ app.include_router(
 # plus declared-coverage gate. Ready never proves runtime enforcement.
 app.include_router(
     security_docs_router,
+)
+
+# UI architecture & design system (#101): declared blueprint gate plus
+# design tokens. Ready never proves the shipped UI matches the blueprint.
+app.include_router(
+    ui_architecture_router,
 )

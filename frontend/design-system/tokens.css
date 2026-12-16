@@ -1,0 +1,57 @@
+/* Design tokens — issue #101. Mirror of src/ui_architecture/tokens.py;
+   tests fail on drift. Light palette, WCAG 2.2 AA text pairs. */
+:root {
+  --color-bg: #F7FAFC;
+  --color-surface: #FFFFFF;
+  --color-text: #102A43;
+  --color-muted: #3E5C76;
+  --color-primary: #0B4FCE;
+  --color-on-primary: #FFFFFF;
+  --color-success: #116B2E;
+  --color-success-bg: #E6F4EA;
+  --color-warning: #7A4D00;
+  --color-warning-bg: #FFF1CC;
+  --color-error: #A61C14;
+  --color-error-bg: #FDECEA;
+  --color-info: #075E8C;
+  --color-info-bg: #E3F2FA;
+  --color-neutral: #3E5C76;
+  --color-neutral-bg: #EAF0F6;
+  --color-active: #0B4FCE;
+  --color-active-bg: #E3ECFD;
+  --color-disabled: #486581;
+  --color-disabled-bg: #EAF0F6;
+  --color-border: #9FB3C8;
+  --color-focus: #6D28D9;
+  --font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --text-caption: 12px;
+  --text-body: 16px;
+  --text-lead: 18px;
+  --text-h3: 20px;
+  --text-h2: 24px;
+  --text-h1: 32px;
+  --line-height: 1.5;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --target-min: 44px;
+  --breakpoint-sm: 480px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
