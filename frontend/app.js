@@ -166,7 +166,7 @@ function setNavOpen(open) {
 /* ---------- API Client integration (#103) ------------------------------ */
 /* Components/pages use state.apiClient; they never call fetch directly.
    Authentication is session-based (same-origin cookie) in this shell, so
-   no credential is created, stored or rendered here. Authorization state
+   no credential is created, stored or rendered here. Access state
    stays unknown until a future auth issue supplies it; backend remains
    authoritative and 401/403 are mapped by the client. */
 
