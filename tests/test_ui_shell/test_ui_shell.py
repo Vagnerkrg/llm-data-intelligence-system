@@ -79,7 +79,8 @@ class ComponentTests(unittest.TestCase):
         config = json.loads(
             (ROOT / "frontend/config.example.json").read_text())
         self.assertEqual(set(config),
-                         {"appName", "environment", "apiBaseUrl"})
+                         {"appName", "environment", "apiBaseUrl",
+                          "apiTimeoutMs", "apiRetryMaxAttempts"})
         self.assertTrue(config["apiBaseUrl"].startswith("/"))
 
 
