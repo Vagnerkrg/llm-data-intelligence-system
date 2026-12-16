@@ -27,6 +27,7 @@ implementação interna.
 ## Consequências
 
 - Custo local 0.0, stdlib apenas, provider-neutral.
-- README/OpenAPI/roadmap/maturity dashboard/engineering checkpoint são
+- README linka o documento consolidado e o runbook nesta integração.
+  OpenAPI/roadmap/maturity dashboard/engineering checkpoint seguem
   tópicos do gate: só contam atualizados quando declarados após a
-  atualização real, na integração.
+  atualização real.
