@@ -69,18 +69,29 @@ class VectorIndex:
 
         self.metadata = data.get("metadata", [{} for _ in self.documents])
 
-    def search(self, query_embedding, top_k=3, source=None):
+    def search(
+        self, query_embedding, top_k=3, source=None, metadata_contains=None
+    ):
         """
         Performs cosine similarity search.
 
-        Optional filtering by metadata source.
+        Optional filtering by metadata source, and by a case-insensitive
+        substring match on one metadata field (``metadata_contains`` as a
+        ``(field, needle)`` pair). The substring filter is what keeps a
+        question that names a dataset ("...do Superstore?", "...na
+        Olist?") from retrieving documents of a different dataset, which
+        was a measured quality failure (issue #242, round 2026-12-15-r2:
+        CloudWalk questions retrieved Olist documents).
         """
 
-        vectors = np.array(self.vectors)
+        if not self.documents:
+            return []
 
-        query = np.array(query_embedding)
+        vectors = np.array(self.vectors, dtype=float)
 
-        indexes_pool = range(len(self.documents))
+        query = np.array(query_embedding, dtype=float)
+
+        indexes_pool = list(range(len(self.documents)))
 
         if source:
             indexes_pool = [
@@ -89,15 +100,30 @@ class VectorIndex:
                 if self.metadata[index].get("source") == source
             ]
 
+        if metadata_contains:
+            field, needle = metadata_contains
+            needle = str(needle).lower()
+            indexes_pool = [
+                index
+                for index in indexes_pool
+                if needle in str(self.metadata[index].get(field, "")).lower()
+            ]
+
         if not indexes_pool:
             return []
 
-        filtered_vectors = vectors[list(indexes_pool)]
+        filtered_vectors = vectors[indexes_pool]
 
-        similarities = (
-            filtered_vectors
-            @ query
-            / (np.linalg.norm(filtered_vectors, axis=1) * np.linalg.norm(query))
+        denominators = np.linalg.norm(filtered_vectors, axis=1) * np.linalg.norm(
+            query
+        )
+        # Zero-norm vectors (or query) score 0 instead of NaN, so a single
+        # degenerate embedding cannot poison the ranking.
+        similarities = np.divide(
+            filtered_vectors @ query,
+            denominators,
+            out=np.zeros(len(indexes_pool), dtype=float),
+            where=denominators > 0,
         )
 
         sorted_positions = np.argsort(similarities)[::-1][:top_k]
@@ -105,7 +131,7 @@ class VectorIndex:
         results = []
 
         for position in sorted_positions:
-            original_index = list(indexes_pool)[position]
+            original_index = indexes_pool[position]
 
             results.append(
                 {
