@@ -506,3 +506,16 @@ def get_authorization_platform() -> "AuthorizationPlatform":
     from src.authorization.platform import AuthorizationPlatform
 
     return AuthorizationPlatform(AuthorizationConfig.from_env())
+
+
+@lru_cache
+def get_config_security_platform() -> "ConfigSecurityPlatform":
+    """Return the config-security platform singleton (#95).
+
+    Declared baseline only; declarations carry metadata, never secret
+    values, and ready never proves no secret exists anywhere.
+    """
+    from src.config_security.config import ConfigSecurityConfig
+    from src.config_security.platform import ConfigSecurityPlatform
+
+    return ConfigSecurityPlatform(ConfigSecurityConfig.from_env())

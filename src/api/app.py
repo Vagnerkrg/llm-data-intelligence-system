@@ -69,6 +69,9 @@ from src.api.routes_observability import (
 from src.api.routes_input_security import (
     router as input_security_router,
 )
+from src.api.routes_config_security import (
+    router as config_security_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -366,4 +369,12 @@ app.include_router(
 # Reads: read key; mutations: execute scope.
 app.include_router(
     input_security_router,
+)
+
+# Secrets & configuration security (#95): typed config split into
+# public/private/secret, SecretValue wrapping, redaction and leakage
+# scan. No route accepts or returns a secret value; ready never
+# proves no secret exists anywhere. Reads: read key; mutations: execute.
+app.include_router(
+    config_security_router,
 )
