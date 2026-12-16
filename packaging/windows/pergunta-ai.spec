@@ -6,12 +6,39 @@
 # Assinatura de código e instalador: etapa futura, com aprovação do
 # Vagner (custo/certificado nunca sem aprovação dele).
 # -*- mode: python ; coding: utf-8 -*-
+# Artes oficiais aplicadas: ícone .ico multirresolução, splash e
+# imagens do instalador vivem codificadas em assets/branding/exe/*.b64
+# (push do conector só aceita UTF-8) e são materializadas aqui, no
+# build, com hash conferido pelo manifesto — nada redesenhado.
+import base64 as _base64
+import hashlib as _hashlib
+import json as _json
+import os as _os
+
+_REPO = _os.path.abspath(_os.path.join(SPECPATH, "..", ".."))
+_BUILD_ASSETS = _os.path.join(SPECPATH, "build-assets")
+_MANIFEST = _json.loads(open(
+    _os.path.join(_REPO, "assets", "branding", "manifesto-aplicado.json"),
+    encoding="utf-8").read())
+_datas = []
+for _entry in _MANIFEST["artes"]:
+    if _entry["grupo"] != "exe":
+        continue
+    _raw = _base64.b64decode(open(
+        _os.path.join(_REPO, _entry["codificado"]), encoding="ascii").read())
+    assert _hashlib.sha256(_raw).hexdigest() == _entry["sha256"], _entry["destino"]
+    _target = _os.path.join(_BUILD_ASSETS, _entry["nome"])
+    _os.makedirs(_BUILD_ASSETS, exist_ok=True)
+    with open(_target, "wb") as _fh:
+        _fh.write(_raw)
+    _datas.append((_target, "assets/branding/exe"))
+_ICON = _os.path.join(_BUILD_ASSETS, "pergunta-ai.ico")
 
 a = Analysis(
     ["../../src/desktop/launcher.py"],
     pathex=["../.."],
     binaries=[],
-    datas=[],
+    datas=_datas,
     hiddenimports=["src.api.app", "uvicorn"],
     hookspath=[],
     runtime_hooks=[],
@@ -30,6 +57,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,  # janela própria do app, sem janela de console
+    icon=_ICON,  # arte oficial pergunta-ai.ico (16-256)
 )
 coll = COLLECT(
     exe,
