@@ -31,3 +31,5 @@ implementação interna.
   OpenAPI/roadmap/maturity dashboard/engineering checkpoint seguem
   tópicos do gate: só contam atualizados quando declarados após a
   atualização real.
+- CI instável no build da imagem (falha rápida de setup) exige nova
+  execução completa antes do merge; nunca mergear vermelho.
