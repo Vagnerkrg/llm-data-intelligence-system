@@ -57,6 +57,9 @@ from src.api.routes_cost_optimization import (
 from src.api.routes_security_architecture import (
     router as security_architecture_router,
 )
+from src.api.routes_authentication import (
+    router as authentication_router,
+)
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -325,4 +328,12 @@ app.include_router(
 # read-only key; declarations/approvals need the execute scope.
 app.include_router(
     security_architecture_router,
+)
+
+# Authentication baseline (#92): declared baseline only, complementing
+# the runtime API-key auth (#171) without duplicating it. No route
+# accepts credential values or authenticates anyone; ready never
+# proves an endpoint is protected. Reads: read key; mutations: execute.
+app.include_router(
+    authentication_router,
 )
