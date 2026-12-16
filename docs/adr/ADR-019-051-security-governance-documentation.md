@@ -33,3 +33,4 @@ implementação interna.
   atualização real.
 - CI instável no build da imagem (falha rápida de setup) exige nova
   execução completa antes do merge; nunca mergear vermelho.
+- Nova tentativa de CI após falhas rápidas repetidas no build.
