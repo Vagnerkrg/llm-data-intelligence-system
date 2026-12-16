@@ -545,3 +545,16 @@ def get_audit_trail_service() -> "AuditTrailService":
     from src.audit_trail.platform import AuditTrailService
 
     return AuditTrailService(AuditTrailConfig.from_env())
+
+
+@lru_cache
+def get_governance_platform() -> "GovernancePlatform":
+    """Return the governance platform singleton (#98).
+
+    Deny-by-default policy evaluation; ready never proves runtime
+    components cannot bypass governance.
+    """
+    from src.governance.config import GovernanceConfig
+    from src.governance.platform import GovernancePlatform
+
+    return GovernancePlatform(GovernanceConfig.from_env())

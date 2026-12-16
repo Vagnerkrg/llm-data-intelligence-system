@@ -78,6 +78,9 @@ from src.api.routes_data_protection import (
 from src.api.routes_audit_trail import (
     router as audit_trail_router,
 )
+from src.api.routes_governance import (
+    router as governance_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -397,4 +400,11 @@ app.include_router(
 # Ready never proves every runtime action is audited.
 app.include_router(
     audit_trail_router,
+)
+
+# Tool & cognitive governance (#98): deny-by-default policy evaluation
+# for tools/cognitive/evolution actions, ALLOW receipts anti-bypass.
+# Ready never proves runtime components cannot bypass governance.
+app.include_router(
+    governance_router,
 )
