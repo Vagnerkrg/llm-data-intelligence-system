@@ -48,6 +48,9 @@ from src.api.routes_ha import router as ha_router
 from src.api.routes_service_comm import router as service_comm_router
 from src.api.routes_persistence import router as persistence_router
 from src.api.routes_telemetry import router as telemetry_router
+from src.api.routes_security_posture import (
+    router as security_posture_router,
+)
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -289,4 +292,13 @@ app.include_router(
 # Declared catalog/sampling/retention only; no collector or export.
 app.include_router(
     telemetry_router,
+)
+
+# Cloud security posture (#148): declared posture validation model.
+# Snapshots are declared only; nothing is scanned externally and a
+# high score never proves the system is secure. Reads accept the
+# read-only key; recording snapshots/transitions/exceptions needs
+# the execute scope.
+app.include_router(
+    security_posture_router,
 )
