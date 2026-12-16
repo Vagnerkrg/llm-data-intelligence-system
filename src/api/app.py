@@ -81,6 +81,9 @@ from src.api.routes_audit_trail import (
 from src.api.routes_governance import (
     router as governance_router,
 )
+from src.api.routes_security_suite import (
+    router as security_suite_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -407,4 +410,10 @@ app.include_router(
 # Ready never proves runtime components cannot bypass governance.
 app.include_router(
     governance_router,
+)
+
+# Security test suite (#99): declared-evidence gate over the #92-#98
+# boundaries. Ready never proves no bypass exists.
+app.include_router(
+    security_suite_router,
 )
