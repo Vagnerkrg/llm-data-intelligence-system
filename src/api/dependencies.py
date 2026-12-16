@@ -465,3 +465,18 @@ def get_cost_optimization_platform() -> "CostOptimizationPlatform":
     from src.cost_optimization.platform import CostOptimizationPlatform
 
     return CostOptimizationPlatform()
+
+
+@lru_cache
+def get_security_architecture_platform() -> "SecurityArchitecturePlatform":
+    """Return the security architecture platform singleton (#91).
+
+    Declared architecture baseline only; no route authenticates,
+    authorizes, scans or enforces anything at runtime, and a ready
+    verdict never proves the system is secure.
+    """
+    from src.security_architecture.platform import (
+        SecurityArchitecturePlatform,
+    )
+
+    return SecurityArchitecturePlatform()

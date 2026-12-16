@@ -54,6 +54,9 @@ from src.api.routes_security_posture import (
 from src.api.routes_cost_optimization import (
     router as cost_optimization_router,
 )
+from src.api.routes_security_architecture import (
+    router as security_architecture_router,
+)
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -313,4 +316,13 @@ app.include_router(
 # here. Reads accept the read-only key; mutations need execute scope.
 app.include_router(
     cost_optimization_router,
+)
+
+# Security & Governance architecture (#91): declared baseline only.
+# Boundaries/relations/principles/policies are declared and reviewed;
+# no route authenticates, authorizes or enforces anything at runtime
+# and "ready" never proves the system is secure. Reads accept the
+# read-only key; declarations/approvals need the execute scope.
+app.include_router(
+    security_architecture_router,
 )
