@@ -99,6 +99,9 @@ class BillingEngine:
             return {"processed": False, "reason": "duplicate"}
         if plan not in self.plans or plan in ("gratuito", "trial"):
             return {"processed": False, "reason": "invalid_plan"}
+        if event_type not in ("payment_confirmed", "payment_failed",
+                              "subscription_canceled"):
+            return {"processed": False, "reason": "unknown_event"}
         self._events.add(event_id)
         if event_type == "payment_confirmed":
             s = self._sub(account)
@@ -110,4 +113,10 @@ class BillingEngine:
         if event_type == "payment_failed":
             self.mark_past_due(account)
             return {"processed": True, "status": "past_due"}
-        return {"processed": False, "reason": "unknown_event"}
+        # subscription_canceled: revoga conforme o ciclo (#214) --
+        # acesso mantido ate period_end_day ja pago, depois gratuito.
+        s = self._sub(account)
+        s.status = "canceled"
+        self._audit(account, "subscription_canceled")
+        return {"processed": True, "status": "canceled",
+                "period_end_day": s.period_end_day}

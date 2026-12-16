@@ -26,6 +26,31 @@ completo, o checkout é recusado (fail-closed).
 - Segredos apenas por nome (`GATEWAY_API_KEY`,
   `GATEWAY_WEBHOOK_SECRET`), valores só no cofre/secret.
 
+## Adaptador sandbox testável (fake gateway)
+
+`src/billing/sandbox.py` prova o fluxo ponta a ponta sem rede, sem
+conta e sem dinheiro: sessão de checkout hospedada → pagamento
+confirmado/recusado → webhook assinado (HMAC) e idempotente entregue
+ao entitlement do `BillingEngine` (#255) → cancelamento mantém acesso
+até o fim do ciclo pago e depois revoga; inadimplência bloqueia após
+a tolerância sem apagar dados e pagamento tardio reativa.
+
+- Provider-neutral e determinístico (IDs sequenciais de sandbox);
+  o adaptador recusa qualquer modo que não seja `sandbox`, logo nunca
+  cobra de verdade nem substitui o gateway real.
+- Preço só da configuração já aprovada (planos do engine + acesso
+  extra); quem chama não informa valor e nenhum preço novo é criado
+  ou publicado aqui.
+- Cartão nunca entra (campos de cartão são recusados); segredo de
+  webhook é de teste, vem de fora e não é logado.
+- Testes: `tests/test_billing/test_sandbox.py` (pagamento ponta a
+  ponta, webhook repetido/forjado, cancelamento, inadimplência,
+  sessão expirada, fail-closed).
+
+Isso fecha a parte testável da #240. Continua faltando, atrás do
+gate: escolher o gateway, criar a conta, validar com contador,
+sandbox real do provedor e só então produção.
+
 ## Fora de escopo
 
 Criar conta no gateway, emitir nota fiscal, preço final e cobrança
