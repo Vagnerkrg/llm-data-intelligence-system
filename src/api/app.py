@@ -66,7 +66,11 @@ from src.api.routes_authorization import (
 from src.api.routes_observability import (
     router as observability_router,
 )
+from src.api.routes_input_security import (
+    router as input_security_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
+from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
 
 app = FastAPI(
@@ -78,6 +82,12 @@ app = FastAPI(
 
 # V1.30 (#175): security headers on every response, success and error
 # alike. User middleware wraps the exception handlers.
+# Input security (#94): explicit size/depth/structure limits before
+# routing and schema validation. Added before the security-headers
+# middleware so rejection responses still carry security headers.
+app.add_middleware(
+    InputSecurityMiddleware,
+)
 app.add_middleware(
     SecurityHeadersMiddleware,
 )
@@ -348,4 +358,12 @@ app.include_router(
 # Reads: read key; mutations: execute scope.
 app.include_router(
     authorization_router,
+)
+
+# Input security (#94): limits summary and structural validation.
+# The middleware above enforces limits on every request; this router
+# only reports limits and validates a payload without echoing it.
+# Reads: read key; mutations: execute scope.
+app.include_router(
+    input_security_router,
 )
