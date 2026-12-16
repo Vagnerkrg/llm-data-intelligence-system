@@ -570,3 +570,16 @@ def get_security_suite_platform() -> "SecuritySuitePlatform":
     from src.security_suite.platform import SecuritySuitePlatform
 
     return SecuritySuitePlatform(SecuritySuiteConfig.from_env())
+
+
+@lru_cache
+def get_security_docs_platform() -> "SecurityDocsPlatform":
+    """Return the security-docs gate singleton (#100).
+
+    Declared documentation coverage only; ready never proves runtime
+    enforcement of every documented boundary.
+    """
+    from src.security_docs.config import SecurityDocsConfig
+    from src.security_docs.platform import SecurityDocsPlatform
+
+    return SecurityDocsPlatform(SecurityDocsConfig.from_env())

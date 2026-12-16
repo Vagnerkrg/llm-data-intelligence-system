@@ -84,6 +84,9 @@ from src.api.routes_governance import (
 from src.api.routes_security_suite import (
     router as security_suite_router,
 )
+from src.api.routes_security_docs import (
+    router as security_docs_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -416,4 +419,10 @@ app.include_router(
 # boundaries. Ready never proves no bypass exists.
 app.include_router(
     security_suite_router,
+)
+
+# Security & governance documentation (#100): consolidated docs index
+# plus declared-coverage gate. Ready never proves runtime enforcement.
+app.include_router(
+    security_docs_router,
 )
