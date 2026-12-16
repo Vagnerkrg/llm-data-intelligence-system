@@ -453,3 +453,15 @@ def get_security_posture_platform() -> "SecurityPosturePlatform":
     from src.security_posture.platform import SecurityPosturePlatform
 
     return SecurityPosturePlatform()
+
+
+@lru_cache
+def get_cost_optimization_platform() -> "CostOptimizationPlatform":
+    """Return the cost optimization platform singleton (#149).
+
+    Declared optimization cycle only; no route executes a change,
+    assumes a provider price or invents a saving.
+    """
+    from src.cost_optimization.platform import CostOptimizationPlatform
+
+    return CostOptimizationPlatform()

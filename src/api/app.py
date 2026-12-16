@@ -51,6 +51,9 @@ from src.api.routes_telemetry import router as telemetry_router
 from src.api.routes_security_posture import (
     router as security_posture_router,
 )
+from src.api.routes_cost_optimization import (
+    router as cost_optimization_router,
+)
 from src.api.routes_observability import (
     router as observability_router,
 )
@@ -301,4 +304,13 @@ app.include_router(
 # the execute scope.
 app.include_router(
     security_posture_router,
+)
+
+# Cloud cost optimization & FinOps governance (#149): declared
+# optimization cycle only. Savings are never invented (declared
+# baseline minus declared measurement, same currency/period, else
+# insufficient data); implementation is recorded, never executed
+# here. Reads accept the read-only key; mutations need execute scope.
+app.include_router(
+    cost_optimization_router,
 )
