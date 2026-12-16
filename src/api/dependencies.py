@@ -440,3 +440,16 @@ def get_telemetry_platform() -> "TelemetryPlatform":
     from src.telemetry.platform import TelemetryPlatform
 
     return TelemetryPlatform()
+
+
+@lru_cache
+def get_security_posture_platform() -> "SecurityPosturePlatform":
+    """Return the security posture platform singleton (#148).
+
+    Declared posture snapshots only; no route scans a network, cloud
+    account, registry or dependency index, and no score proves the
+    system is secure.
+    """
+    from src.security_posture.platform import SecurityPosturePlatform
+
+    return SecurityPosturePlatform()
