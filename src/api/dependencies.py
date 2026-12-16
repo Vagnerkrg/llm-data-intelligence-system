@@ -609,3 +609,16 @@ def get_ui_shell_platform() -> "UiShellPlatform":
     from src.ui_shell.platform import UiShellPlatform
 
     return UiShellPlatform(UiShellConfig.from_env())
+
+
+@lru_cache
+def get_ui_api_client_platform() -> "UiApiClientPlatform":
+    """Return the UI API-client gate singleton (#103).
+
+    Declared client coverage only; ready never proves contract
+    compatibility or auth behaviour in a deployed frontend.
+    """
+    from src.ui_api_client.config import UiApiClientConfig
+    from src.ui_api_client.platform import UiApiClientPlatform
+
+    return UiApiClientPlatform(UiApiClientConfig.from_env())

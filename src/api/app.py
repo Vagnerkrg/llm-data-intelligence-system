@@ -93,6 +93,9 @@ from src.api.routes_ui_architecture import (
 from src.api.routes_ui_shell import (
     router as ui_shell_router,
 )
+from src.api.routes_ui_api_client import (
+    router as ui_api_client_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -443,4 +446,10 @@ app.include_router(
 # coverage gate. Ready never proves a deployed UI is accessible/secure.
 app.include_router(
     ui_shell_router,
+)
+
+# UI API client layer (#103): frontend client files plus declared
+# coverage gate. Ready never proves contract compatibility in deployment.
+app.include_router(
+    ui_api_client_router,
 )

@@ -2,9 +2,9 @@
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
- * consumes public API contracts through a future API client; it never
- * touches the database or backend internals, and no secret may ever be
- * embedded here or in frontend configuration.
+ * consumes public API contracts through the API Client Layer (#103); it
+ * never touches the database or backend internals, and no secret may ever
+ * be embedded here or in frontend configuration.
  */
 "use strict";
 
@@ -18,6 +18,8 @@ var DEFAULT_CONFIG = {
   environment: "development",
   // Relative by default so the same build works on-premise and in SaaS.
   apiBaseUrl: "/api/v1",
+  apiTimeoutMs: 30000,
+  apiRetryMaxAttempts: 3,
 };
 
 function validateConfig(raw) {
@@ -36,6 +38,12 @@ function validateConfig(raw) {
     environment: ENVIRONMENTS.indexOf(raw.environment) >= 0
       ? raw.environment : DEFAULT_CONFIG.environment,
     apiBaseUrl: DEFAULT_CONFIG.apiBaseUrl,
+    apiTimeoutMs: Number.isInteger(raw.apiTimeoutMs) &&
+      raw.apiTimeoutMs >= 100 && raw.apiTimeoutMs <= 120000
+      ? raw.apiTimeoutMs : DEFAULT_CONFIG.apiTimeoutMs,
+    apiRetryMaxAttempts: Number.isInteger(raw.apiRetryMaxAttempts) &&
+      raw.apiRetryMaxAttempts >= 1 && raw.apiRetryMaxAttempts <= 4
+      ? raw.apiRetryMaxAttempts : DEFAULT_CONFIG.apiRetryMaxAttempts,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -117,6 +125,8 @@ var state = {
   error: null,
   notification: null,
   navOpen: false,
+  apiClient: null,
+  authState: null,
 };
 
 function setLoading(isLoading) {
@@ -151,6 +161,41 @@ function setNavOpen(open) {
   var toggle = document.getElementById("nav-toggle");
   if (nav) { nav.setAttribute("data-open", String(state.navOpen)); }
   if (toggle) { toggle.setAttribute("aria-expanded", String(state.navOpen)); }
+}
+
+/* ---------- API Client integration (#103) ------------------------------ */
+/* Components/pages use state.apiClient; they never call fetch directly.
+   Authentication is session-based (same-origin cookie) in this shell, so
+   no credential is created, stored or rendered here. Access state
+   stays unknown until a future auth issue supplies it; backend remains
+   authoritative and 401/403 are mapped by the client. */
+
+function createShellApiClient(config) {
+  if (typeof window === "undefined" || !window.LlmApiClient) {
+    return null;
+  }
+  return window.LlmApiClient.createApiClient({
+    config: {
+      apiBaseUrl: config.apiBaseUrl,
+      timeoutMs: config.apiTimeoutMs,
+      retry: { maxAttempts: config.apiRetryMaxAttempts },
+    },
+    authProvider: {
+      getAuthState: function () { return state.authState; },
+    },
+    hooks: {
+      onLoadingChange: function (event) {
+        setLoading(event.loading);
+      },
+      onError: function (error) {
+        showAlert("error", error.message);
+        setGlobalStatus("error", "Erro ao comunicar com a API");
+      },
+      onAuthenticationError: function () {
+        state.authState = { authenticated: false };
+      },
+    },
+  });
 }
 
 /* ---------- Rendering -------------------------------------------------- */
@@ -231,6 +276,7 @@ function installErrorBoundary() {
 
 function applyConfig(config) {
   state.config = config;
+  state.apiClient = createShellApiClient(config);
   var name = document.getElementById("app-name");
   if (name) { name.textContent = config.appName; }
   var badge = document.getElementById("environment-badge");
@@ -300,5 +346,6 @@ if (typeof module !== "undefined" && module.exports) {
     DEFAULT_ROUTE: DEFAULT_ROUTE,
     validateConfig: validateConfig,
     resolveRoute: resolveRoute,
+    createShellApiClient: createShellApiClient,
   };
 }
