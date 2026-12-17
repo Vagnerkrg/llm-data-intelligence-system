@@ -2,7 +2,8 @@
  * + Query Interface (#105) + Execution Dashboard (#106)
  * + Cognitive Trace Visualization (#107)
  * + Memory & Knowledge Views (#108)
- * + Learning & Evolution Views (#109).
+ * + Learning & Evolution Views (#109)
+ * + Execution History (#110).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -48,6 +49,12 @@ var DEFAULT_CONFIG = {
   // Learning & Evolution (#109): display guardrails only.
   learningEvolutionMaxEvents: 200,
   learningEvolutionContentMaxLength: 4000,
+  // Execution History (#110): display guardrails; query/date filters
+  // stay off until the backend contract declares support.
+  historyPageSize: 10,
+  historySummaryMaxLength: 280,
+  historySupportsDateFilter: false,
+  historySupportsQuerySearch: false,
 };
 
 function validateConfig(raw) {
@@ -140,6 +147,20 @@ function validateConfig(raw) {
       raw.learningEvolutionContentMaxLength <= 20000
         ? raw.learningEvolutionContentMaxLength
         : DEFAULT_CONFIG.learningEvolutionContentMaxLength,
+    historyPageSize:
+      Number.isInteger(raw.historyPageSize) &&
+      raw.historyPageSize >= 1 && raw.historyPageSize <= 50
+        ? raw.historyPageSize : DEFAULT_CONFIG.historyPageSize,
+    historySummaryMaxLength:
+      Number.isInteger(raw.historySummaryMaxLength) &&
+      raw.historySummaryMaxLength >= 40 &&
+      raw.historySummaryMaxLength <= 2000
+        ? raw.historySummaryMaxLength
+        : DEFAULT_CONFIG.historySummaryMaxLength,
+    historySupportsDateFilter:
+      raw.historySupportsDateFilter === true,
+    historySupportsQuerySearch:
+      raw.historySupportsQuerySearch === true,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -222,8 +243,9 @@ var ROUTES = {
   "history": {
     title: "Histórico",
     heading: "Histórico",
-    body: "Execuções anteriores e seus resultados aparecerão aqui. " +
-      "Placeholder do Application Shell.",
+    body: "Execuções anteriores declaradas pela API, com filtros, " +
+      "ordenação e paginação do backend. Nenhum histórico é " +
+      "inventado quando o contrato não publica a listagem.",
   },
   "login": {
     title: "Entrar",
@@ -291,6 +313,8 @@ var state = {
   learningViewState: null,
   evolutionView: null,
   evolutionViewState: null,
+  historyView: null,
+  historyViewState: null,
 };
 
 function setLoading(isLoading) {
@@ -1915,6 +1939,228 @@ function renderCognitivePage(section, route, kind) {
   renderCognitiveView(kind);
 }
 
+
+/* ---------- Execution History (#110) --------------------------------- */
+/* Consumes only getExecutions() through the API Client (#103),
+   reflects read authorization from #104 and cross-links dashboard
+   (#106), trace (#107), memory/knowledge (#108) and learning/
+   evolution (#109). Backend owns pagination/sorting/filtering and
+   order; while the contract publishes no list endpoint the page
+   shows unavailable instead of fabricating history. */
+function createHistoryController(config) {
+  if (typeof window === "undefined" || !window.LlmHistory) {
+    return null;
+  }
+  return window.LlmHistory.createHistoryController({
+    config: config, apiClient: state.apiClient, auth: state.auth,
+    onChange: function (viewState) {
+      state.historyViewState = viewState;
+      if (state.route === "history") { renderHistoryView(); }
+    },
+  });
+}
+function historyField(labelText, control) {
+  var wrap = el("div", "history-field");
+  var label = el("label", null, labelText);
+  label.htmlFor = control.id;
+  wrap.appendChild(label); wrap.appendChild(control);
+  return wrap;
+}
+function renderHistoryView() {
+  var region = document.getElementById("history-view");
+  if (!region) { return; }
+  region.textContent = "";
+  var viewState = state.historyViewState;
+  var controller = state.historyView;
+  if (!viewState) {
+    region.appendChild(el("p", "history-muted",
+      "Histórico indisponível nesta implantação."));
+    return;
+  }
+  var criteria = viewState.criteria;
+  var form = el("form", "history-filters");
+  form.setAttribute("novalidate", "");
+  form.setAttribute("aria-label", "Filtros do histórico");
+  var searchId = el("input"); searchId.id = "history-search-id";
+  searchId.type = "search"; searchId.value = criteria.executionId;
+  searchId.placeholder = "Buscar por execution_id";
+  form.appendChild(historyField("Identificador", searchId));
+  var statusSel = el("select"); statusSel.id = "history-status";
+  [["", "Todos os status"]].concat(
+    window.LlmHistory.STATUSES.map(function (s) {
+      return [s, window.LlmHistory.STATUS_LABELS[s]];
+    })).forEach(function (pair) {
+      var opt = el("option", null, pair[1]); opt.value = pair[0];
+      if (criteria.status === pair[0]) { opt.selected = true; }
+      statusSel.appendChild(opt);
+    });
+  form.appendChild(historyField("Status", statusSel));
+  var queryInput = el("input"); queryInput.id = "history-query";
+  queryInput.type = "search"; queryInput.value = criteria.query;
+  queryInput.disabled = !viewState.supportsQuerySearch;
+  queryInput.placeholder = viewState.supportsQuerySearch
+    ? "Buscar na consulta" : "Busca por consulta não suportada";
+  form.appendChild(historyField("Consulta", queryInput));
+  var dateFrom = el("input"); dateFrom.id = "history-date-from";
+  dateFrom.type = "date"; dateFrom.value = criteria.dateFrom;
+  dateFrom.disabled = !viewState.supportsDateFilter;
+  form.appendChild(historyField("De", dateFrom));
+  var dateTo = el("input"); dateTo.id = "history-date-to";
+  dateTo.type = "date"; dateTo.value = criteria.dateTo;
+  dateTo.disabled = !viewState.supportsDateFilter;
+  form.appendChild(historyField("Até", dateTo));
+  var sortSel = el("select"); sortSel.id = "history-sort";
+  [["created_at", "Criação"], ["finished_at", "Conclusão"],
+   ["duration_ms", "Duração"], ["status", "Status"]]
+    .forEach(function (pair) {
+      var opt = el("option", null, pair[1]); opt.value = pair[0];
+      if (criteria.sort === pair[0]) { opt.selected = true; }
+      sortSel.appendChild(opt);
+    });
+  form.appendChild(historyField("Ordenar por", sortSel));
+  var orderSel = el("select"); orderSel.id = "history-order";
+  [["desc", "Decrescente"], ["asc", "Crescente"]]
+    .forEach(function (pair) {
+      var opt = el("option", null, pair[1]); opt.value = pair[0];
+      if (criteria.order === pair[0]) { opt.selected = true; }
+      orderSel.appendChild(opt);
+    });
+  form.appendChild(historyField("Ordem", orderSel));
+  var sizeSel = el("select"); sizeSel.id = "history-page-size";
+  [5, 10, 20, 50].forEach(function (n) {
+    var opt = el("option", null, String(n)); opt.value = String(n);
+    if (criteria.pageSize === n) { opt.selected = true; }
+    sizeSel.appendChild(opt);
+  });
+  form.appendChild(historyField("Por página", sizeSel));
+  var apply = el("button", "button", "Filtrar");
+  apply.type = "submit"; apply.disabled = viewState.busy;
+  form.appendChild(apply);
+  var refresh = el("button", "button button--ghost", "Atualizar");
+  refresh.type = "button"; refresh.disabled = viewState.busy;
+  refresh.addEventListener("click", function () {
+    if (controller) { controller.refresh(); }
+  });
+  form.appendChild(refresh);
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (!controller) { return; }
+    controller.applyFilters({
+      executionId: searchId.value, status: statusSel.value,
+      query: queryInput.value, dateFrom: dateFrom.value,
+      dateTo: dateTo.value, sort: sortSel.value,
+      order: orderSel.value, pageSize: Number(sizeSel.value),
+    });
+  });
+  region.appendChild(form);
+  if (viewState.viewState === "loading") {
+    var loading = el("div", "history-skeleton",
+      "Carregando histórico…");
+    loading.setAttribute("role", "status");
+    region.appendChild(loading); return;
+  }
+  if (viewState.error && !viewState.model) {
+    var box = el("div", "alert alert--error");
+    box.setAttribute("role", "alert");
+    box.appendChild(el("p", null, viewState.error.message));
+    region.appendChild(box); return;
+  }
+  if (viewState.viewState === "empty") {
+    region.appendChild(el("p", "history-muted",
+      "Nenhuma execução encontrada para estes critérios."));
+    return;
+  }
+  var model = viewState.model;
+  if (!model) { return; }
+  region.appendChild(el("p", "history-muted",
+    model.total + " execução(ões) declarada(s) · página " +
+    model.page + " de " + Math.max(model.totalPages, 1) + "."));
+  var list = el("ol", "history-list");
+  list.setAttribute("aria-label", "Execuções anteriores");
+  var marks = { succeeded: "✓", completed: "✓", failed: "✕",
+    running: "●", queued: "○", created: "○",
+    cancelled: "■", canceled: "■" };
+  model.items.forEach(function (item) {
+    var li = el("li", "history-item");
+    var head = el("div", "history-item__head");
+    head.appendChild(el("span", "history-item__id",
+      "#" + item.executionId));
+    head.appendChild(el("span", null,
+      (marks[item.status] || "?") + " " + item.statusLabel));
+    li.appendChild(head);
+    var meta = [];
+    var when = window.LlmHistory.formatTimestamp(
+      item.createdAt || item.startedAt || item.finishedAt);
+    if (when) { meta.push(when); }
+    var duration = window.LlmHistory.formatDuration(item.durationMs);
+    if (duration) { meta.push("duração " + duration); }
+    if (item.correlationId) {
+      meta.push("correlação " + item.correlationId);
+    }
+    if (meta.length) {
+      li.appendChild(el("p", "history-meta", meta.join(" · ")));
+    }
+    if (item.querySummary) {
+      li.appendChild(el("p", "history-summary",
+        "Consulta: " + item.querySummary +
+        (item.querySummaryTruncated ? "…" : "")));
+    }
+    if (item.resultSummary) {
+      li.appendChild(el("p", "history-summary",
+        "Resultado: " + item.resultSummary +
+        (item.resultSummaryTruncated ? "…" : "")));
+    }
+    var links = el("nav", "history-item__links");
+    links.setAttribute("aria-label",
+      "Abrir execução " + item.executionId);
+    [["execution", "Dashboard"], ["trace", "Trace"],
+     ["memory", "Memória"], ["knowledge", "Conhecimento"],
+     ["learning", "Aprendizado"], ["evolution", "Evolução"]]
+      .forEach(function (pair) {
+        var link = el("a", "button button--ghost", pair[1]);
+        link.href = item.links[pair[0]];
+        links.appendChild(link);
+      });
+    li.appendChild(links);
+    list.appendChild(li);
+  });
+  region.appendChild(list);
+  var pagination = el("nav", "history-pagination");
+  pagination.setAttribute("aria-label", "Paginação do histórico");
+  var previous = el("button", "button button--ghost", "Anterior");
+  previous.type = "button";
+  previous.disabled = viewState.busy || !model.hasPrevious;
+  previous.addEventListener("click", function () {
+    if (controller) { controller.previousPage(); }
+  });
+  var next = el("button", "button button--ghost", "Próxima");
+  next.type = "button";
+  next.disabled = viewState.busy || !model.hasNext;
+  next.addEventListener("click", function () {
+    if (controller) { controller.nextPage(); }
+  });
+  pagination.appendChild(previous);
+  pagination.appendChild(el("span", null,
+    "Página " + model.page + " / " + Math.max(model.totalPages, 1)));
+  pagination.appendChild(next);
+  region.appendChild(pagination);
+}
+function renderHistoryPage(section) {
+  var view = el("div", "history-view");
+  view.id = "history-view"; view.setAttribute("aria-live", "off");
+  section.appendChild(view);
+  if (!state.historyView) {
+    view.appendChild(el("p", "history-muted",
+      "Histórico indisponível nesta implantação."));
+    return;
+  }
+  if (state.historyViewState &&
+      state.historyViewState.viewState === "idle") {
+    state.historyView.load();
+  }
+  renderHistoryView();
+}
+
 /* ---------- Rendering -------------------------------------------------- */
 
 function renderLoginForm() {
@@ -2028,6 +2274,9 @@ function renderPage(route) {
   if (route.name === "learning" || route.name === "evolution") {
     renderCognitivePage(section, route, route.name);
   }
+  if (route.name === "history") {
+    renderHistoryPage(section);
+  }
   if (route.name === "unauthorized" || route.name === "forbidden") {
     var action = document.createElement("a");
     action.className = "button";
@@ -2131,6 +2380,9 @@ function applyConfig(config) {
   state.evolutionView = createCognitiveController("evolution", config);
   state.evolutionViewState = state.evolutionView
     ? state.evolutionView.getState() : null;
+  state.historyView = createHistoryController(config);
+  state.historyViewState = state.historyView
+    ? state.historyView.getState() : null;
   var name = document.getElementById("app-name");
   if (name) { name.textContent = config.appName; }
   var badge = document.getElementById("environment-badge");
@@ -2212,5 +2464,6 @@ if (typeof module !== "undefined" && module.exports) {
     createTraceController: createTraceController,
     createRetrievalController: createRetrievalController,
     createCognitiveController: createCognitiveController,
+    createHistoryController: createHistoryController,
   };
 }

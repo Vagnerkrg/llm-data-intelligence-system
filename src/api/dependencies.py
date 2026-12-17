@@ -699,3 +699,16 @@ def get_ui_learning_evolution_platform() -> "UiLearningEvolutionPlatform":
     from src.ui_learning_evolution.platform import UiLearningEvolutionPlatform
 
     return UiLearningEvolutionPlatform(UiLearningEvolutionConfig.from_env())
+
+
+def get_ui_history_platform() -> "UiHistoryPlatform":
+    """Execution History gate platform (#110).
+
+    Declared-evidence gate only; it never reads or mutates real
+    execution history. The backend remains authoritative for
+    pagination, sorting, filtering and authorization.
+    """
+    from src.ui_history.config import UiHistoryConfig
+    from src.ui_history.platform import UiHistoryPlatform
+
+    return UiHistoryPlatform(UiHistoryConfig.from_env())
