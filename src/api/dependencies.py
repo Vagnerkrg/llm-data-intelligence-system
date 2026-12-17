@@ -687,3 +687,15 @@ def get_ui_memory_knowledge_platform() -> "UiMemoryKnowledgePlatform":
     from src.ui_memory_knowledge.platform import UiMemoryKnowledgePlatform
 
     return UiMemoryKnowledgePlatform(UiMemoryKnowledgeConfig.from_env())
+
+
+def get_ui_learning_evolution_platform() -> "UiLearningEvolutionPlatform":
+    """Learning & Evolution Views gate platform (#109).
+
+    Declared-evidence gate only; it never reads or mutates real
+    learning or evolution state. The backend remains authoritative.
+    """
+    from src.ui_learning_evolution.config import UiLearningEvolutionConfig
+    from src.ui_learning_evolution.platform import UiLearningEvolutionPlatform
+
+    return UiLearningEvolutionPlatform(UiLearningEvolutionConfig.from_env())

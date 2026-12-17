@@ -86,6 +86,8 @@ class ComponentTests(unittest.TestCase):
                           "executionPollMaxAttempts", "tracePollIntervalMs",
                           "tracePollMaxAttempts", "traceMaxEvents",
                           "retrievalMaxItems", "retrievalPageSize",
+                          "learningEvolutionMaxEvents",
+                          "learningEvolutionContentMaxLength",
                           "retrievalPreviewLength",
                           "retrievalContentMaxLength"})
         self.assertTrue(config["apiBaseUrl"].startswith("/"))
