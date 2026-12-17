@@ -108,7 +108,8 @@ class ComponentTests(unittest.TestCase):
                           "cognitiveAnswerMaxLength",
                           "cognitiveSummaryMaxLength",
                           "cognitiveMaxTransitions",
-                          "cognitiveMaxMetrics"})
+                          "cognitiveMaxMetrics", "flowMaxRetryAttempts",
+                          "flowQueryContextMaxLength"})
         self.assertTrue(config["apiBaseUrl"].startswith("/"))
 
 

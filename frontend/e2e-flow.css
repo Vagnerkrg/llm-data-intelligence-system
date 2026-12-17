@@ -1,0 +1,8 @@
+/* End-to-end flow (#117): consumes design tokens from #101 only. */
+.flow-nav { display: flex; flex-wrap: wrap; gap: var(--space-2, 0.5rem); }
+.flow-nav a { min-height: 44px; display: inline-flex; align-items: center; }
+.flow-status { font-weight: 600; }
+@media (max-width: 480px) { .flow-nav { flex-direction: column; } }
+@media (prefers-reduced-motion: reduce) {
+  .flow-nav a { transition: none; }
+}

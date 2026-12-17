@@ -6,7 +6,8 @@
  * + Execution History (#110) + Error & Loading States (#111)
  * + Observability & System Status Dashboard (#114)
  * + UI Performance & Telemetry (#115)
- * + Cognitive Dashboard (#116).
+ * + Cognitive Dashboard (#116)
+ * + End-to-End Cognitive User Flow (#117).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -85,6 +86,8 @@ var DEFAULT_CONFIG = {
   cognitiveSummaryMaxLength: 500,
   cognitiveMaxTransitions: 50,
   cognitiveMaxMetrics: 24,
+  flowMaxRetryAttempts: 3,
+  flowQueryContextMaxLength: 280,
 };
 
 function validateConfig(raw) {
@@ -287,6 +290,18 @@ function validateConfig(raw) {
       raw.cognitiveMaxMetrics <= 100
         ? raw.cognitiveMaxMetrics
         : DEFAULT_CONFIG.cognitiveMaxMetrics,
+    flowMaxRetryAttempts:
+      Number.isInteger(raw.flowMaxRetryAttempts) &&
+      raw.flowMaxRetryAttempts >= 0 &&
+      raw.flowMaxRetryAttempts <= 10
+        ? raw.flowMaxRetryAttempts
+        : DEFAULT_CONFIG.flowMaxRetryAttempts,
+    flowQueryContextMaxLength:
+      Number.isInteger(raw.flowQueryContextMaxLength) &&
+      raw.flowQueryContextMaxLength >= 40 &&
+      raw.flowQueryContextMaxLength <= 2000
+        ? raw.flowQueryContextMaxLength
+        : DEFAULT_CONFIG.flowQueryContextMaxLength,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -455,6 +470,8 @@ var state = {
   telemetry: null,
   cognitiveDashboard: null,
   cognitiveDashboardState: null,
+  flow: null,
+  flowState: null,
 };
 
 function setLoading(isLoading) {
@@ -3163,9 +3180,19 @@ function onRouteChange(focusMain) {
       state.traceView) {
     state.traceView.stop();
   }
+  if (state.flow) {
+    state.flow.enterRoute(route.name, route.param || state.executionId);
+    state.flowState = state.flow.getState();
+  }
   if (state.auth && route.name !== "not-found") {
     var guard = state.auth.guardRoute(route.name);
     if (!guard.allowed) {
+      if (state.flow) {
+        state.flow.noteInterruption(
+          guard.redirect === "login" ? "authentication" : "authorization",
+          route.name, route.param || state.executionId);
+        state.flowState = state.flow.getState();
+      }
       var target = guard.redirect === "login" &&
         state.auth.getState().status === "expired"
         ? "unauthorized" : guard.redirect;
@@ -3263,6 +3290,14 @@ function applyConfig(config) {
     createCognitiveDashboardController(config);
   state.cognitiveDashboardState = state.cognitiveDashboard
     ? state.cognitiveDashboard.getState() : null;
+  /* End-to-end flow (#117): context preservation only; views and
+     the API Client keep owning data and communication. */
+  state.flow = typeof window !== "undefined" && window.LlmE2eFlow
+    ? window.LlmE2eFlow.createFlowController({
+        maxRetryAttempts: config.flowMaxRetryAttempts,
+        queryContextMaxLength: config.flowQueryContextMaxLength,
+      }) : null;
+  state.flowState = state.flow ? state.flow.getState() : null;
   var name = document.getElementById("app-name");
   if (name) { name.textContent = config.appName; }
   var badge = document.getElementById("environment-badge");

@@ -119,6 +119,7 @@ from src.api.routes_ui_telemetry import router as ui_telemetry_router
 from src.api.routes_ui_cognitive_dashboard import (
     router as ui_cognitive_dashboard_router,
 )
+from src.api.routes_ui_e2e_flow import router as ui_e2e_flow_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -567,4 +568,11 @@ app.include_router(
 # backend; undeclared sections stay partial.
 app.include_router(
     ui_cognitive_dashboard_router,
+)
+
+# End-to-End Cognitive User Flow (#117): declared coverage gate.
+# Ready never proves the flow live in a real browser against a
+# deployed backend; context preservation only, no invented states.
+app.include_router(
+    ui_e2e_flow_router,
 )
