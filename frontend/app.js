@@ -1,6 +1,7 @@
 /* Application Shell (#102) + Authentication & Authorization UI (#104)
  * + Query Interface (#105) + Execution Dashboard (#106)
- * + Cognitive Trace Visualization (#107).
+ * + Cognitive Trace Visualization (#107)
+ * + Memory & Knowledge Views (#108).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -38,6 +39,11 @@ var DEFAULT_CONFIG = {
   tracePollIntervalMs: 3000,
   tracePollMaxAttempts: 40,
   traceMaxEvents: 500,
+  // Memory & Knowledge (#108): display guardrails only.
+  retrievalPageSize: 10,
+  retrievalMaxItems: 200,
+  retrievalContentMaxLength: 4000,
+  retrievalPreviewLength: 280,
 };
 
 function validateConfig(raw) {
@@ -98,6 +104,26 @@ function validateConfig(raw) {
       Number.isInteger(raw.traceMaxEvents) &&
       raw.traceMaxEvents >= 10 && raw.traceMaxEvents <= 5000
         ? raw.traceMaxEvents : DEFAULT_CONFIG.traceMaxEvents,
+    retrievalPageSize:
+      Number.isInteger(raw.retrievalPageSize) &&
+      raw.retrievalPageSize >= 1 && raw.retrievalPageSize <= 50
+        ? raw.retrievalPageSize : DEFAULT_CONFIG.retrievalPageSize,
+    retrievalMaxItems:
+      Number.isInteger(raw.retrievalMaxItems) &&
+      raw.retrievalMaxItems >= 1 && raw.retrievalMaxItems <= 1000
+        ? raw.retrievalMaxItems : DEFAULT_CONFIG.retrievalMaxItems,
+    retrievalContentMaxLength:
+      Number.isInteger(raw.retrievalContentMaxLength) &&
+      raw.retrievalContentMaxLength >= 200 &&
+      raw.retrievalContentMaxLength <= 20000
+        ? raw.retrievalContentMaxLength
+        : DEFAULT_CONFIG.retrievalContentMaxLength,
+    retrievalPreviewLength:
+      Number.isInteger(raw.retrievalPreviewLength) &&
+      raw.retrievalPreviewLength >= 80 &&
+      raw.retrievalPreviewLength <= 1000
+        ? raw.retrievalPreviewLength
+        : DEFAULT_CONFIG.retrievalPreviewLength,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -154,16 +180,14 @@ var ROUTES = {
   "memory": {
     title: "Memória",
     heading: "Memória",
-    body: "Registros de memória desta execução serão apresentados " +
-      "nesta área quando a visualização correspondente estiver " +
-      "disponível. Nenhum dado é inventado pela interface.",
+    body: "Memórias recuperadas para esta execução, somente com " +
+      "dados declarados pela API. Nenhum dado é inventado.",
   },
   "knowledge": {
     title: "Conhecimento",
     heading: "Conhecimento",
-    body: "Registros de conhecimento desta execução serão " +
-      "apresentados nesta área quando a visualização " +
-      "correspondente estiver disponível.",
+    body: "Fontes de conhecimento recuperadas para esta execução, " +
+      "somente com dados declarados pela API.",
   },
   "learning": {
     title: "Aprendizado",
@@ -243,6 +267,10 @@ var state = {
   executionDashboardState: null,
   traceView: null,
   traceViewState: null,
+  memoryView: null,
+  memoryViewState: null,
+  knowledgeView: null,
+  knowledgeViewState: null,
 };
 
 function setLoading(isLoading) {
@@ -1357,6 +1385,251 @@ function renderTracePage(section, route) {
   }
 }
 
+
+/* ---------- Memory & Knowledge Views (#108) -------------------------- */
+function createRetrievalController(kind, config) {
+  if (typeof window === "undefined" || !window.LlmMemoryKnowledge) {
+    return null;
+  }
+  var factory = kind === "memory"
+    ? window.LlmMemoryKnowledge.createMemoryController
+    : window.LlmMemoryKnowledge.createKnowledgeController;
+  return factory({
+    config: config, apiClient: state.apiClient, auth: state.auth,
+    onChange: function (viewState) {
+      if (kind === "memory") { state.memoryViewState = viewState; }
+      else { state.knowledgeViewState = viewState; }
+      if (viewState.executionId) {
+        state.executionId = viewState.executionId;
+      }
+      if (state.route === kind) { renderRetrievalView(kind); }
+    },
+  });
+}
+function retrievalRows(list, entries) {
+  entries.forEach(function (entry) {
+    var row = el("div", "retrieval-metadata__row");
+    row.appendChild(el("dt", null, entry.key));
+    row.appendChild(el("dd", null, entry.value));
+    list.appendChild(row);
+  });
+}
+function renderRetrievalDetails(kind, viewState) {
+  var panel = el("section", "retrieval-panel");
+  panel.appendChild(el("h3", null, "Detalhes"));
+  var item = viewState.selectedItem;
+  if (!item) {
+    panel.appendChild(el("p", "retrieval-muted",
+      "Selecione um item para ver os detalhes declarados."));
+    return panel;
+  }
+  var list = el("dl", "retrieval-metadata");
+  var rows = [
+    { key: "Tipo", value: kind === "memory" ? "memória" : "conhecimento" },
+    { key: "Origem", value: item.sourceLabel },
+  ];
+  if (item.id) { rows.push({ key: "Identificador", value: item.id }); }
+  if (item.relevance !== null) {
+    rows.push({ key: "Relevância", value: String(item.relevance) });
+  }
+  var time = window.LlmMemoryKnowledge.formatTimestamp(item.timestamp);
+  if (time) { rows.push({ key: "Recuperação", value: time }); }
+  retrievalRows(list, rows);
+  retrievalRows(list, item.sourceEntries);
+  retrievalRows(list, item.metadataEntries);
+  panel.appendChild(list);
+  if (item.content) {
+    panel.appendChild(el("h4", null, "Conteúdo sanitizado"));
+    panel.appendChild(el("p", "retrieval-content", item.content));
+    if (item.contentTruncated) {
+      panel.appendChild(el("p", "retrieval-muted",
+        "Conteúdo truncado para exibição segura."));
+    }
+  }
+  return panel;
+}
+function renderRetrievalView(kind) {
+  var region = document.getElementById(kind + "-view");
+  if (!region) { return; }
+  region.textContent = "";
+  var viewState = kind === "memory"
+    ? state.memoryViewState : state.knowledgeViewState;
+  var controller = kind === "memory"
+    ? state.memoryView : state.knowledgeView;
+  var other = kind === "memory" ? "knowledge" : "memory";
+  var nav = el("nav", "retrieval-nav");
+  nav.setAttribute("aria-label", "Navegação da execução");
+  [["execution", "Dashboard"], ["trace", "Trace"],
+   [other, other === "memory" ? "Memória" : "Conhecimento"]]
+    .forEach(function (pair) {
+      var link = el("a", "button button--ghost", pair[1]);
+      link.href = "#/" + pair[0] + "/" +
+        encodeURIComponent(state.executionId || "");
+      nav.appendChild(link);
+    });
+  region.appendChild(nav);
+  if (!viewState || !viewState.executionId) {
+    region.appendChild(el("p", "retrieval-muted",
+      "Nenhuma execução selecionada. Abra esta área a partir do " +
+      "dashboard da execução."));
+    return;
+  }
+  var header = el("div", "retrieval-header");
+  header.appendChild(el("p", "retrieval-muted",
+    "Execução #" + viewState.executionId));
+  var actions = el("div", "retrieval-actions");
+  var refresh = el("button", "button button--ghost", "Atualizar");
+  refresh.type = "button"; refresh.disabled = viewState.busy;
+  refresh.addEventListener("click", function () {
+    if (controller) { controller.refresh(); }
+  });
+  actions.appendChild(refresh);
+  if (viewState.canSortByRelevance) {
+    var sort = el("button", "button button--ghost",
+      viewState.sort === "relevance"
+        ? "Ordem do backend" : "Ordenar por relevância");
+    sort.type = "button";
+    sort.addEventListener("click", function () {
+      if (controller) {
+        controller.setSort(viewState.sort === "relevance"
+          ? "backend" : "relevance");
+      }
+    });
+    actions.appendChild(sort);
+  }
+  header.appendChild(actions); region.appendChild(header);
+  if (viewState.viewState === "loading") {
+    var loading = el("div", "retrieval-skeleton",
+      "Carregando dados recuperados…");
+    loading.setAttribute("role", "status");
+    region.appendChild(loading); return;
+  }
+  if (viewState.error && !viewState.model) {
+    var box = el("div", "alert alert--error");
+    box.setAttribute("role", "alert");
+    box.appendChild(el("p", null, viewState.error.message));
+    region.appendChild(box); return;
+  }
+  if (viewState.viewState === "empty") {
+    region.appendChild(el("p", "retrieval-muted",
+      kind === "memory"
+        ? "Nenhuma memória foi recuperada para esta execução."
+        : "Nenhuma fonte de conhecimento foi recuperada para " +
+          "esta execução."));
+    return;
+  }
+  var summary = viewState.summary;
+  if (summary) {
+    var text = summary.total + " item(ns) declarado(s); " +
+      summary.shown + " exibido(s) em " + summary.groups +
+      " origem(ns).";
+    if (summary.relevanceCount) {
+      text += " Relevância declarada entre " +
+        summary.relevanceMin + " e " + summary.relevanceMax + ".";
+    }
+    if (summary.truncated) {
+      text += " Lista truncada pelo limite de exibição.";
+    }
+    region.appendChild(el("p", "retrieval-muted", text));
+  }
+  var layout = el("div", "retrieval-layout");
+  var listPanel = el("section", "retrieval-panel");
+  listPanel.appendChild(el("h3", null,
+    kind === "memory" ? "Memórias recuperadas" : "Fontes recuperadas"));
+  var groups = el("ol", "retrieval-groups");
+  groups.setAttribute("aria-label", "Itens agrupados por origem");
+  viewState.groups.forEach(function (group) {
+    var groupItem = el("li", null);
+    var collapsed = Boolean(viewState.collapsedGroups[group.id]);
+    var toggle = el("button", "retrieval-group__toggle",
+      (collapsed ? "▸ " : "▾ ") + group.label +
+      " (" + group.items.length + ")");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.addEventListener("click", function () {
+      if (controller) { controller.toggleGroup(group.id); }
+    });
+    groupItem.appendChild(toggle);
+    if (!collapsed) {
+      var items = el("ol", "retrieval-items");
+      group.items.forEach(function (item) {
+        var li = el("li", "retrieval-item");
+        var expanded = Boolean(viewState.expandedKeys[item.key]);
+        var button = el("button", "retrieval-item__button",
+          (expanded ? "▾ " : "▸ ") + item.title +
+          (item.relevance !== null
+            ? " — relevância " + item.relevance : ""));
+        button.type = "button";
+        button.setAttribute("aria-expanded", String(expanded));
+        if (viewState.selectedKey === item.key) {
+          button.setAttribute("aria-current", "true");
+        }
+        button.addEventListener("click", function () {
+          if (controller) { controller.toggleItem(item.key); }
+        });
+        li.appendChild(button);
+        if (item.preview) {
+          li.appendChild(el("p", "retrieval-content",
+            expanded && item.content ? item.content : item.preview));
+        }
+        var time = window.LlmMemoryKnowledge
+          .formatTimestamp(item.timestamp);
+        if (time) {
+          li.appendChild(el("p", "retrieval-meta", time));
+        }
+        items.appendChild(li);
+      });
+      groupItem.appendChild(items);
+    }
+    groups.appendChild(groupItem);
+  });
+  listPanel.appendChild(groups);
+  if (viewState.pageCount > 1) {
+    var pager = el("div", "retrieval-pagination");
+    var prev = el("button", "button button--ghost", "Anterior");
+    prev.type = "button"; prev.disabled = viewState.page <= 1;
+    prev.addEventListener("click", function () {
+      if (controller) { controller.previousPage(); }
+    });
+    var next = el("button", "button button--ghost", "Próxima");
+    next.type = "button";
+    next.disabled = viewState.page >= viewState.pageCount;
+    next.addEventListener("click", function () {
+      if (controller) { controller.nextPage(); }
+    });
+    pager.appendChild(prev);
+    pager.appendChild(el("span", null, "Página " + viewState.page +
+      " de " + viewState.pageCount));
+    pager.appendChild(next); listPanel.appendChild(pager);
+  }
+  layout.appendChild(listPanel);
+  layout.appendChild(renderRetrievalDetails(kind, viewState));
+  region.appendChild(layout);
+}
+function renderRetrievalPage(section, route, kind) {
+  var view = el("div", "retrieval-view");
+  view.id = kind + "-view"; view.setAttribute("aria-live", "off");
+  section.appendChild(view);
+  var controller = kind === "memory"
+    ? state.memoryView : state.knowledgeView;
+  var executionId = route.param || state.executionId;
+  if (!controller) {
+    view.appendChild(el("p", "retrieval-muted",
+      "Visualização indisponível nesta implantação."));
+    return;
+  }
+  if (!executionId) {
+    controller.load(null); renderRetrievalView(kind); return;
+  }
+  state.executionId = executionId;
+  var current = controller.getState();
+  if (current.executionId !== executionId ||
+      current.viewState === "idle") {
+    controller.load(executionId);
+  }
+  renderRetrievalView(kind);
+}
+
 /* ---------- Rendering -------------------------------------------------- */
 
 function renderLoginForm() {
@@ -1464,8 +1737,10 @@ function renderPage(route) {
   if (route.name === "trace") {
     renderTracePage(section, route);
   }
-  if (["memory", "knowledge", "learning", "evolution"]
-      .indexOf(route.name) >= 0) {
+  if (route.name === "memory" || route.name === "knowledge") {
+    renderRetrievalPage(section, route, route.name);
+  }
+  if (["learning", "evolution"].indexOf(route.name) >= 0) {
     renderExecutionDetailPlaceholder(section, route);
   }
   if (route.name === "unauthorized" || route.name === "forbidden") {
@@ -1559,6 +1834,12 @@ function applyConfig(config) {
   state.traceView = createTraceController(config);
   state.traceViewState = state.traceView
     ? state.traceView.getState() : null;
+  state.memoryView = createRetrievalController("memory", config);
+  state.memoryViewState = state.memoryView
+    ? state.memoryView.getState() : null;
+  state.knowledgeView = createRetrievalController("knowledge", config);
+  state.knowledgeViewState = state.knowledgeView
+    ? state.knowledgeView.getState() : null;
   var name = document.getElementById("app-name");
   if (name) { name.textContent = config.appName; }
   var badge = document.getElementById("environment-badge");
@@ -1638,5 +1919,6 @@ if (typeof module !== "undefined" && module.exports) {
     createExecutionDashboardController:
       createExecutionDashboardController,
     createTraceController: createTraceController,
+    createRetrievalController: createRetrievalController,
   };
 }
