@@ -18,6 +18,14 @@ READ = {"X-API-Key": "test-read-key"}
 class TestClientLearningApiAndScreens(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self._env = {k: os.environ.get(k) for k in
+                     ("LLM_API_KEY", "LLM_API_KEY_READONLY")}
+        os.environ["LLM_API_KEY"] = "test-full-key"
+        os.environ["LLM_API_KEY_READONLY"] = "test-read-key"
+        # Outros modulos vazam dependency_overrides no app global;
+        # isola este teste e restaura o estado anterior no fim.
+        self._overrides = dict(app.dependency_overrides)
+        app.dependency_overrides.clear()
         store = ClientLearningStore(root=self.tmp.name)
         app.dependency_overrides[get_client_learning_store] = (
             lambda: store)
@@ -26,7 +34,13 @@ class TestClientLearningApiAndScreens(unittest.TestCase):
         self.hdr = {**FULL, "X-Account-Id": "conta-a"}
 
     def tearDown(self):
-        app.dependency_overrides.pop(get_client_learning_store, None)
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(self._overrides)
+        for key, value in self._env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
         self.tmp.cleanup()
 
     def test_fluxo_completo_e_cruzamento_bloqueado(self):
