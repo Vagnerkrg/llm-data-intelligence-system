@@ -45,6 +45,7 @@
   var ROUTE_SCOPES = Object.freeze({
     "query": "execute",
     "execution": "read",
+    "cognitive": "read",
     "history": "read",
     "system-status": "public",
     "login": "public",

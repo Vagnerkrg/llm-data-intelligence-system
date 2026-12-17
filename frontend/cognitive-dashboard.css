@@ -1,0 +1,32 @@
+/* Cognitive Dashboard (#116) — consumes design tokens (#101). */
+.cognitive-dashboard__actions{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;margin:1rem 0}
+.cognitive-dashboard__actions .button{min-height:44px}
+.cognitive-dashboard__grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem;margin:1rem 0}
+.cognitive-panel{padding:1rem;border:1px solid var(--color-border,#d0d5dd);border-radius:.75rem;min-width:0}
+.cognitive-panel--wide{grid-column:1/-1}
+.cognitive-panel h2,.cognitive-panel h3{margin-top:0}
+.cognitive-status{display:flex;gap:.5rem;align-items:center;font-weight:700}
+.cognitive-mark{display:inline-flex;align-items:center;justify-content:center;width:1.75rem;height:1.75rem;border-radius:999px;border:2px solid currentColor;flex:none}
+.cognitive-mark[data-tone="success"]{color:var(--color-success,#146c43)}
+.cognitive-mark[data-tone="warning"]{color:var(--color-warning,#8a5a00)}
+.cognitive-mark[data-tone="error"]{color:var(--color-error,#b42318)}
+.cognitive-mark[data-tone="active"]{color:var(--color-info,#175cd3)}
+.cognitive-mark[data-tone="neutral"]{color:var(--color-neutral,#475467)}
+.cognitive-pipeline,.cognitive-lifecycle,.cognitive-transitions,.cognitive-navigation{list-style:none;padding:0;margin:0;display:grid;gap:.5rem}
+.cognitive-pipeline{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))}
+.cognitive-stage{display:flex;gap:.5rem;align-items:center;padding:.5rem;border:1px solid var(--color-border,#d0d5dd);border-radius:.5rem}
+.cognitive-stage[data-state="done"]{border-color:var(--color-success,#146c43)}
+.cognitive-stage[data-state="active"]{border-color:var(--color-info,#175cd3);font-weight:700}
+.cognitive-stage[data-state="failed"]{border-color:var(--color-error,#b42318)}
+.cognitive-progress{width:100%;height:1rem}
+.cognitive-answer{white-space:pre-wrap;overflow-wrap:anywhere}
+.cognitive-meta{display:grid;gap:.5rem;margin:0}
+.cognitive-meta__row{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:space-between}
+.cognitive-meta dt{font-weight:600}
+.cognitive-meta dd{margin:0;overflow-wrap:anywhere}
+.cognitive-count{font-size:1.5rem;font-weight:700}
+.cognitive-muted{color:var(--color-neutral,#475467)}
+.cognitive-navigation{grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}
+.cognitive-navigation a{display:inline-flex;align-items:center;min-height:44px}
+@media (max-width:480px){.cognitive-dashboard__grid{grid-template-columns:1fr}.cognitive-meta__row{flex-direction:column;gap:0}}
+@media (prefers-reduced-motion:reduce){.cognitive-dashboard *{transition:none!important;animation:none!important}}
