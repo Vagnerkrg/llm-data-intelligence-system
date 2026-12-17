@@ -3,8 +3,10 @@
  * + Cognitive Trace Visualization (#107)
  * + Memory & Knowledge Views (#108)
  * + Learning & Evolution Views (#109)
- * + Execution History (#110) + Error & Loading States (#111)
- * + Observability & System Status Dashboard (#114).
+ * + Execution History (#110)
+ * + UI Error & Loading States (#111)
+ * + UI Observability & System Status Dashboard (#114)
+ * + UI Performance & Telemetry (#115).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -51,22 +53,28 @@ var DEFAULT_CONFIG = {
   learningEvolutionMaxEvents: 200,
   learningEvolutionContentMaxLength: 4000,
   // Execution History (#110): display guardrails; query/date filters
-  // stay off until the backend contract declares support.
+  // stay off until the backend declares support for them.
   historyPageSize: 10,
   historySummaryMaxLength: 280,
   historySupportsDateFilter: false,
   historySupportsQuerySearch: false,
-  // Error & Loading States (#111): bounded manual retry only; the
-  // API Client keeps its own bounded transport retries (#103).
+  // UI States (#111): bounded manual retry for safe categories only.
   uiRetryMaxAttempts: 3,
   uiRetryBaseDelayMs: 1000,
-  uiRetryMaxDelayMs: 15000,
   // System Status (#114): bounded automatic refresh (min 10s).
   systemStatusAutoRefresh: true,
   systemStatusRefreshIntervalMs: 30000,
   systemStatusRefreshMaxAttempts: 20,
   systemStatusDetailMaxLength: 500,
   systemStatusMaxComponents: 50,
+  // UI Performance & Telemetry (#115): disabled unless explicitly
+  // enabled; no transport or endpoint is invented by the shell.
+  telemetryEnabled: false,
+  telemetrySampleRate: 1,
+  telemetryBatchSize: 20,
+  telemetryMaxQueue: 200,
+  telemetrySlowRequestMs: 2000,
+  telemetrySlowPageMs: 3000,
 };
 
 function validateConfig(raw) {
@@ -169,10 +177,8 @@ function validateConfig(raw) {
       raw.historySummaryMaxLength <= 2000
         ? raw.historySummaryMaxLength
         : DEFAULT_CONFIG.historySummaryMaxLength,
-    historySupportsDateFilter:
-      raw.historySupportsDateFilter === true,
-    historySupportsQuerySearch:
-      raw.historySupportsQuerySearch === true,
+    historySupportsDateFilter: raw.historySupportsDateFilter === true,
+    historySupportsQuerySearch: raw.historySupportsQuerySearch === true,
     uiRetryMaxAttempts:
       Number.isInteger(raw.uiRetryMaxAttempts) &&
       raw.uiRetryMaxAttempts >= 1 && raw.uiRetryMaxAttempts <= 5
@@ -181,10 +187,6 @@ function validateConfig(raw) {
       Number.isInteger(raw.uiRetryBaseDelayMs) &&
       raw.uiRetryBaseDelayMs >= 0 && raw.uiRetryBaseDelayMs <= 30000
         ? raw.uiRetryBaseDelayMs : DEFAULT_CONFIG.uiRetryBaseDelayMs,
-    uiRetryMaxDelayMs:
-      Number.isInteger(raw.uiRetryMaxDelayMs) &&
-      raw.uiRetryMaxDelayMs >= 0 && raw.uiRetryMaxDelayMs <= 60000
-        ? raw.uiRetryMaxDelayMs : DEFAULT_CONFIG.uiRetryMaxDelayMs,
     systemStatusAutoRefresh: raw.systemStatusAutoRefresh !== false,
     systemStatusRefreshIntervalMs:
       Number.isInteger(raw.systemStatusRefreshIntervalMs) &&
@@ -210,6 +212,29 @@ function validateConfig(raw) {
       raw.systemStatusMaxComponents <= 100
         ? raw.systemStatusMaxComponents
         : DEFAULT_CONFIG.systemStatusMaxComponents,
+    telemetryEnabled: raw.telemetryEnabled === true,
+    telemetrySampleRate:
+      typeof raw.telemetrySampleRate === "number" &&
+      raw.telemetrySampleRate >= 0 && raw.telemetrySampleRate <= 1
+        ? raw.telemetrySampleRate : DEFAULT_CONFIG.telemetrySampleRate,
+    telemetryBatchSize:
+      Number.isInteger(raw.telemetryBatchSize) &&
+      raw.telemetryBatchSize >= 1 && raw.telemetryBatchSize <= 100
+        ? raw.telemetryBatchSize : DEFAULT_CONFIG.telemetryBatchSize,
+    telemetryMaxQueue:
+      Number.isInteger(raw.telemetryMaxQueue) &&
+      raw.telemetryMaxQueue >= 10 && raw.telemetryMaxQueue <= 1000
+        ? raw.telemetryMaxQueue : DEFAULT_CONFIG.telemetryMaxQueue,
+    telemetrySlowRequestMs:
+      Number.isInteger(raw.telemetrySlowRequestMs) &&
+      raw.telemetrySlowRequestMs >= 100 &&
+      raw.telemetrySlowRequestMs <= 60000
+        ? raw.telemetrySlowRequestMs
+        : DEFAULT_CONFIG.telemetrySlowRequestMs,
+    telemetrySlowPageMs:
+      Number.isInteger(raw.telemetrySlowPageMs) &&
+      raw.telemetrySlowPageMs >= 100 && raw.telemetrySlowPageMs <= 60000
+        ? raw.telemetrySlowPageMs : DEFAULT_CONFIG.telemetrySlowPageMs,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -292,9 +317,8 @@ var ROUTES = {
   "history": {
     title: "Histórico",
     heading: "Histórico",
-    body: "Execuções anteriores declaradas pela API, com filtros, " +
-      "ordenação e paginação do backend. Nenhum histórico é " +
-      "inventado quando o contrato não publica a listagem.",
+    body: "Consulte, filtre e revisite execuções anteriores " +
+      "somente com dados declarados pela API.",
   },
   "login": {
     title: "Entrar",
@@ -316,8 +340,8 @@ var ROUTES = {
   "system-status": {
     title: "Status do sistema",
     heading: "Status do sistema",
-    body: "Saúde da API e dos componentes do sistema. Placeholder do " +
-      "Application Shell; nenhum estado é inventado sem a API.",
+    body: "Saúde operacional declarada pela API. Nenhum estado é " +
+      "inventado ou inferido pela interface.",
   },
 };
 var DEFAULT_ROUTE = "query";
@@ -366,8 +390,8 @@ var state = {
   historyViewState: null,
   systemStatusView: null,
   systemStatusViewState: null,
+  telemetry: null,
   uiStates: null,
-  uiStateSnapshot: null,
 };
 
 function setLoading(isLoading) {
@@ -404,66 +428,6 @@ function setNavOpen(open) {
   if (toggle) { toggle.setAttribute("aria-expanded", String(state.navOpen)); }
 }
 
-/* ---------- Error & Loading States (#111) ----------------------------- */
-/* One explicit state model for every async region. The shell owns a
-   global region, maps API-client errors through the layer's fixed
-   safe copy (never the raw backend message) and installs its global
-   error boundary. Views keep rendering their declared states; their
-   state names map onto this model via mapViewState. */
-
-function createUiStatesLayer(config) {
-  if (typeof window === "undefined" || !window.LlmStates) {
-    return null;
-  }
-  var region = window.LlmStates.createRegion({
-    retry: {
-      maxAttempts: config.uiRetryMaxAttempts,
-      baseDelayMs: config.uiRetryBaseDelayMs,
-      maxDelayMs: config.uiRetryMaxDelayMs,
-    },
-  });
-  region.subscribe(function (snapshot) {
-    state.uiStateSnapshot = snapshot;
-  });
-  return region;
-}
-
-function mapUiError(error) {
-  if (typeof window !== "undefined" && window.LlmStates) {
-    return window.LlmStates.mapError(error);
-  }
-  return null;
-}
-
-function noteUiError(error) {
-  var descriptor = mapUiError(error);
-  if (state.uiStates && descriptor) {
-    try {
-      if (state.uiStates.getState().state !== "loading") {
-        state.uiStates.startLoading();
-      }
-      state.uiStates.fail(error);
-    } catch (ignored) {
-      /* Invalid transition: keep the last explicit state. */
-    }
-  }
-  return descriptor;
-}
-
-function renderUiState(snapshot, options) {
-  if (typeof window === "undefined" || !window.LlmStates) {
-    return null;
-  }
-  return window.LlmStates.renderState(snapshot, options);
-}
-
-function uiStateForView(viewState) {
-  if (typeof window !== "undefined" && window.LlmStates) {
-    return window.LlmStates.mapViewState(viewState);
-  }
-  return "error";
-}
-
 /* ---------- API Client integration (#103) ------------------------------ */
 /* Components/pages use state.apiClient; they never call fetch directly.
    Authentication is session-based (same-origin cookie) in this shell, so
@@ -490,6 +454,34 @@ function createAuthManager(config) {
   });
 }
 
+/* UI Performance & Telemetry (#115): measurement only, disabled by
+ * default, transport injected by the deployment
+ * (window.__TELEMETRY_TRANSPORT__); failure never affects the UI and
+ * no query/prompt/response/secret content is ever captured. */
+function createTelemetryController(config) {
+  if (typeof window === "undefined" || !window.LlmTelemetry) {
+    return null;
+  }
+  try {
+    return window.LlmTelemetry.createTelemetry({
+      config: {
+        enabled: config.telemetryEnabled,
+        environment: config.environment,
+        sampleRate: config.telemetrySampleRate,
+        batchSize: config.telemetryBatchSize,
+        maxQueue: config.telemetryMaxQueue,
+        thresholds: {
+          slowRequestMs: config.telemetrySlowRequestMs,
+          slowPageMs: config.telemetrySlowPageMs,
+        },
+      },
+      transport: window.__TELEMETRY_TRANSPORT__ || null,
+    });
+  } catch (error) {
+    return null;
+  }
+}
+
 function createShellApiClient(config) {
   if (typeof window === "undefined" || !window.LlmApiClient) {
     return null;
@@ -505,14 +497,26 @@ function createShellApiClient(config) {
        closure, and 401/403 land in distinct handlers. */
     authProvider: state.auth,
     hooks: {
+      onRequestStart: function (event) {
+        if (state.telemetry) {
+          state.telemetry.apiHooks().onRequestStart(event);
+        }
+      },
+      onRequestEnd: function (event) {
+        if (state.telemetry) {
+          state.telemetry.apiHooks().onRequestEnd(event);
+        }
+      },
       onLoadingChange: function (event) {
         setLoading(event.loading);
       },
       onError: function (error) {
-        var descriptor = noteUiError(error);
+        /* #111: fixed safe copy; internal detail never rendered. */
+        var descriptor = state.uiStates
+          ? state.uiStates.mapError(error) : null;
         showAlert("error", descriptor
-          ? descriptor.title + ": " + descriptor.message
-          : "Algo deu errado. Tente novamente.");
+          ? descriptor.title + ". " + descriptor.message
+          : "Não foi possível concluir a operação. Tente novamente.");
         setGlobalStatus("error", "Erro ao comunicar com a API");
         if (state.auth) {
           var outcome = state.auth.handleApiError(error);
@@ -2056,13 +2060,12 @@ function renderCognitivePage(section, route, kind) {
 }
 
 
-/* ---------- Execution History (#110) --------------------------------- */
-/* Consumes only getExecutions() through the API Client (#103),
-   reflects read authorization from #104 and cross-links dashboard
-   (#106), trace (#107), memory/knowledge (#108) and learning/
-   evolution (#109). Backend owns pagination/sorting/filtering and
-   order; while the contract publishes no list endpoint the page
-   shows unavailable instead of fabricating history. */
+/* ---------- Execution History (#110) ---------------------------------- */
+/* History consumes only API Client getExecutions(); pagination,
+   sorting and filtering are the backend's, returned order is kept,
+   and summaries render only when declared. While the API contract
+   publishes no list endpoint, the view is honestly unavailable. */
+
 function createHistoryController(config) {
   if (typeof window === "undefined" || !window.LlmHistory) {
     return null;
@@ -2079,8 +2082,136 @@ function historyField(labelText, control) {
   var wrap = el("div", "history-field");
   var label = el("label", null, labelText);
   label.htmlFor = control.id;
-  wrap.appendChild(label); wrap.appendChild(control);
+  wrap.appendChild(label);
+  wrap.appendChild(control);
   return wrap;
+}
+function renderHistoryFilters(viewState, controller) {
+  var form = el("form", "history-filters");
+  form.setAttribute("aria-label", "Filtros do histórico");
+  var criteria = viewState.criteria;
+  var search = document.createElement("input");
+  search.id = "history-search-id"; search.type = "search";
+  search.value = criteria.executionId;
+  search.placeholder = "Buscar por execution_id";
+  form.appendChild(historyField("Execution ID", search));
+  var status = document.createElement("select");
+  status.id = "history-status";
+  [["", "Todos os status"]].concat(
+    window.LlmHistory.STATUSES.map(function (value) {
+      return [value, window.LlmHistory.STATUS_LABELS[value]];
+    })).forEach(function (pair) {
+      var option = el("option", null, pair[1]);
+      option.value = pair[0];
+      option.selected = criteria.status === pair[0];
+      status.appendChild(option);
+    });
+  form.appendChild(historyField("Status", status));
+  var query = document.createElement("input");
+  query.id = "history-query"; query.type = "search";
+  query.value = criteria.query;
+  query.disabled = !viewState.supportsQuerySearch;
+  query.placeholder = viewState.supportsQuerySearch
+    ? "Buscar na consulta" : "Busca por consulta não suportada";
+  form.appendChild(historyField("Consulta", query));
+  var from = document.createElement("input");
+  from.id = "history-date-from"; from.type = "date";
+  from.value = criteria.dateFrom;
+  from.disabled = !viewState.supportsDateFilter;
+  form.appendChild(historyField("De", from));
+  var to = document.createElement("input");
+  to.id = "history-date-to"; to.type = "date";
+  to.value = criteria.dateTo;
+  to.disabled = !viewState.supportsDateFilter;
+  form.appendChild(historyField("Até", to));
+  var sort = document.createElement("select");
+  sort.id = "history-sort";
+  [["created_at", "Data de criação"], ["finished_at", "Data de término"],
+   ["duration_ms", "Duração"], ["status", "Status"]]
+    .forEach(function (pair) {
+      var option = el("option", null, pair[1]);
+      option.value = pair[0];
+      option.selected = criteria.sort === pair[0];
+      sort.appendChild(option);
+    });
+  form.appendChild(historyField("Ordenar por", sort));
+  var order = document.createElement("select");
+  order.id = "history-order";
+  [["desc", "Decrescente"], ["asc", "Crescente"]]
+    .forEach(function (pair) {
+      var option = el("option", null, pair[1]);
+      option.value = pair[0];
+      option.selected = criteria.order === pair[0];
+      order.appendChild(option);
+    });
+  form.appendChild(historyField("Ordem", order));
+  var pageSize = document.createElement("select");
+  pageSize.id = "history-page-size";
+  [5, 10, 20, 50].forEach(function (value) {
+    var option = el("option", null, String(value) + " por página");
+    option.value = String(value);
+    option.selected = criteria.pageSize === value;
+    pageSize.appendChild(option);
+  });
+  form.appendChild(historyField("Tamanho da página", pageSize));
+  var apply = el("button", "button", "Aplicar filtros");
+  apply.type = "submit"; apply.disabled = viewState.busy;
+  form.appendChild(apply);
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (!controller) { return; }
+    controller.applyFilters({
+      executionId: search.value, status: status.value,
+      query: query.value, dateFrom: from.value, dateTo: to.value,
+      sort: sort.value, order: order.value,
+      pageSize: Number(pageSize.value),
+    });
+  });
+  return form;
+}
+function renderHistoryItem(item) {
+  var li = el("li", "history-item");
+  var head = el("div", "history-item__head");
+  head.appendChild(el("span", "history-item__id",
+    "#" + item.executionId));
+  head.appendChild(el("span", "badge badge--neutral",
+    item.statusLabel));
+  li.appendChild(head);
+  var meta = [];
+  var time = window.LlmHistory.formatTimestamp(
+    item.createdAt || item.startedAt || item.finishedAt);
+  if (time) { meta.push(time); }
+  var duration = window.LlmHistory.formatDuration(item.durationMs);
+  if (duration) { meta.push("duração " + duration); }
+  if (item.correlationId) {
+    meta.push("correlação " + item.correlationId);
+  }
+  if (meta.length) {
+    li.appendChild(el("p", "history-meta", meta.join(" · ")));
+  }
+  if (item.querySummary) {
+    li.appendChild(el("p", "history-summary",
+      "Consulta: " + item.querySummary +
+      (item.querySummaryTruncated ? "…" : "")));
+  }
+  if (item.resultSummary) {
+    li.appendChild(el("p", "history-summary",
+      "Resultado: " + item.resultSummary +
+      (item.resultSummaryTruncated ? "…" : "")));
+  }
+  var links = el("nav", "history-item__links");
+  links.setAttribute("aria-label",
+    "Abrir execução " + item.executionId);
+  [["execution", "Dashboard"], ["trace", "Trace"],
+   ["memory", "Memória"], ["knowledge", "Conhecimento"],
+   ["learning", "Aprendizado"], ["evolution", "Evolução"]]
+    .forEach(function (pair) {
+      var link = el("a", "button button--ghost", pair[1]);
+      link.href = item.links[pair[0]];
+      links.appendChild(link);
+    });
+  li.appendChild(links);
+  return li;
 }
 function renderHistoryView() {
   var region = document.getElementById("history-view");
@@ -2093,82 +2224,19 @@ function renderHistoryView() {
       "Histórico indisponível nesta implantação."));
     return;
   }
-  var criteria = viewState.criteria;
-  var form = el("form", "history-filters");
-  form.setAttribute("novalidate", "");
-  form.setAttribute("aria-label", "Filtros do histórico");
-  var searchId = el("input"); searchId.id = "history-search-id";
-  searchId.type = "search"; searchId.value = criteria.executionId;
-  searchId.placeholder = "Buscar por execution_id";
-  form.appendChild(historyField("Identificador", searchId));
-  var statusSel = el("select"); statusSel.id = "history-status";
-  [["", "Todos os status"]].concat(
-    window.LlmHistory.STATUSES.map(function (s) {
-      return [s, window.LlmHistory.STATUS_LABELS[s]];
-    })).forEach(function (pair) {
-      var opt = el("option", null, pair[1]); opt.value = pair[0];
-      if (criteria.status === pair[0]) { opt.selected = true; }
-      statusSel.appendChild(opt);
-    });
-  form.appendChild(historyField("Status", statusSel));
-  var queryInput = el("input"); queryInput.id = "history-query";
-  queryInput.type = "search"; queryInput.value = criteria.query;
-  queryInput.disabled = !viewState.supportsQuerySearch;
-  queryInput.placeholder = viewState.supportsQuerySearch
-    ? "Buscar na consulta" : "Busca por consulta não suportada";
-  form.appendChild(historyField("Consulta", queryInput));
-  var dateFrom = el("input"); dateFrom.id = "history-date-from";
-  dateFrom.type = "date"; dateFrom.value = criteria.dateFrom;
-  dateFrom.disabled = !viewState.supportsDateFilter;
-  form.appendChild(historyField("De", dateFrom));
-  var dateTo = el("input"); dateTo.id = "history-date-to";
-  dateTo.type = "date"; dateTo.value = criteria.dateTo;
-  dateTo.disabled = !viewState.supportsDateFilter;
-  form.appendChild(historyField("Até", dateTo));
-  var sortSel = el("select"); sortSel.id = "history-sort";
-  [["created_at", "Criação"], ["finished_at", "Conclusão"],
-   ["duration_ms", "Duração"], ["status", "Status"]]
-    .forEach(function (pair) {
-      var opt = el("option", null, pair[1]); opt.value = pair[0];
-      if (criteria.sort === pair[0]) { opt.selected = true; }
-      sortSel.appendChild(opt);
-    });
-  form.appendChild(historyField("Ordenar por", sortSel));
-  var orderSel = el("select"); orderSel.id = "history-order";
-  [["desc", "Decrescente"], ["asc", "Crescente"]]
-    .forEach(function (pair) {
-      var opt = el("option", null, pair[1]); opt.value = pair[0];
-      if (criteria.order === pair[0]) { opt.selected = true; }
-      orderSel.appendChild(opt);
-    });
-  form.appendChild(historyField("Ordem", orderSel));
-  var sizeSel = el("select"); sizeSel.id = "history-page-size";
-  [5, 10, 20, 50].forEach(function (n) {
-    var opt = el("option", null, String(n)); opt.value = String(n);
-    if (criteria.pageSize === n) { opt.selected = true; }
-    sizeSel.appendChild(opt);
-  });
-  form.appendChild(historyField("Por página", sizeSel));
-  var apply = el("button", "button", "Filtrar");
-  apply.type = "submit"; apply.disabled = viewState.busy;
-  form.appendChild(apply);
+  var header = el("div", "history-header");
+  header.appendChild(el("p", "history-muted",
+    viewState.model
+      ? viewState.model.total + " execução(ões) declarada(s) pela API."
+      : "Execuções anteriores declaradas pela API."));
   var refresh = el("button", "button button--ghost", "Atualizar");
   refresh.type = "button"; refresh.disabled = viewState.busy;
   refresh.addEventListener("click", function () {
     if (controller) { controller.refresh(); }
   });
-  form.appendChild(refresh);
-  form.addEventListener("submit", function (event) {
-    event.preventDefault();
-    if (!controller) { return; }
-    controller.applyFilters({
-      executionId: searchId.value, status: statusSel.value,
-      query: queryInput.value, dateFrom: dateFrom.value,
-      dateTo: dateTo.value, sort: sortSel.value,
-      order: orderSel.value, pageSize: Number(sizeSel.value),
-    });
-  });
-  region.appendChild(form);
+  header.appendChild(refresh);
+  region.appendChild(header);
+  region.appendChild(renderHistoryFilters(viewState, controller));
   if (viewState.viewState === "loading") {
     var loading = el("div", "history-skeleton",
       "Carregando histórico…");
@@ -2183,81 +2251,36 @@ function renderHistoryView() {
   }
   if (viewState.viewState === "empty") {
     region.appendChild(el("p", "history-muted",
-      "Nenhuma execução encontrada para estes critérios."));
+      "Nenhuma execução encontrada para os filtros atuais."));
     return;
   }
-  var model = viewState.model;
-  if (!model) { return; }
-  region.appendChild(el("p", "history-muted",
-    model.total + " execução(ões) declarada(s) · página " +
-    model.page + " de " + Math.max(model.totalPages, 1) + "."));
+  if (!viewState.model) { return; }
   var list = el("ol", "history-list");
   list.setAttribute("aria-label", "Execuções anteriores");
-  var marks = { succeeded: "✓", completed: "✓", failed: "✕",
-    running: "●", queued: "○", created: "○",
-    cancelled: "■", canceled: "■" };
-  model.items.forEach(function (item) {
-    var li = el("li", "history-item");
-    var head = el("div", "history-item__head");
-    head.appendChild(el("span", "history-item__id",
-      "#" + item.executionId));
-    head.appendChild(el("span", null,
-      (marks[item.status] || "?") + " " + item.statusLabel));
-    li.appendChild(head);
-    var meta = [];
-    var when = window.LlmHistory.formatTimestamp(
-      item.createdAt || item.startedAt || item.finishedAt);
-    if (when) { meta.push(when); }
-    var duration = window.LlmHistory.formatDuration(item.durationMs);
-    if (duration) { meta.push("duração " + duration); }
-    if (item.correlationId) {
-      meta.push("correlação " + item.correlationId);
-    }
-    if (meta.length) {
-      li.appendChild(el("p", "history-meta", meta.join(" · ")));
-    }
-    if (item.querySummary) {
-      li.appendChild(el("p", "history-summary",
-        "Consulta: " + item.querySummary +
-        (item.querySummaryTruncated ? "…" : "")));
-    }
-    if (item.resultSummary) {
-      li.appendChild(el("p", "history-summary",
-        "Resultado: " + item.resultSummary +
-        (item.resultSummaryTruncated ? "…" : "")));
-    }
-    var links = el("nav", "history-item__links");
-    links.setAttribute("aria-label",
-      "Abrir execução " + item.executionId);
-    [["execution", "Dashboard"], ["trace", "Trace"],
-     ["memory", "Memória"], ["knowledge", "Conhecimento"],
-     ["learning", "Aprendizado"], ["evolution", "Evolução"]]
-      .forEach(function (pair) {
-        var link = el("a", "button button--ghost", pair[1]);
-        link.href = item.links[pair[0]];
-        links.appendChild(link);
-      });
-    li.appendChild(links);
-    list.appendChild(li);
+  viewState.items.forEach(function (item) {
+    list.appendChild(renderHistoryItem(item));
   });
   region.appendChild(list);
   var pagination = el("nav", "history-pagination");
   pagination.setAttribute("aria-label", "Paginação do histórico");
   var previous = el("button", "button button--ghost", "Anterior");
   previous.type = "button";
-  previous.disabled = viewState.busy || !model.hasPrevious;
+  previous.disabled = viewState.busy || !viewState.model.hasPrevious;
   previous.addEventListener("click", function () {
     if (controller) { controller.previousPage(); }
   });
+  var info = el("span", "history-muted",
+    "Página " + viewState.model.page + " de " +
+    Math.max(viewState.model.totalPages, 1));
+  info.setAttribute("role", "status");
   var next = el("button", "button button--ghost", "Próxima");
   next.type = "button";
-  next.disabled = viewState.busy || !model.hasNext;
+  next.disabled = viewState.busy || !viewState.model.hasNext;
   next.addEventListener("click", function () {
     if (controller) { controller.nextPage(); }
   });
   pagination.appendChild(previous);
-  pagination.appendChild(el("span", null,
-    "Página " + model.page + " / " + Math.max(model.totalPages, 1)));
+  pagination.appendChild(info);
   pagination.appendChild(next);
   region.appendChild(pagination);
 }
@@ -2270,15 +2293,14 @@ function renderHistoryPage(section) {
       "Histórico indisponível nesta implantação."));
     return;
   }
-  if (state.historyViewState &&
-      state.historyViewState.viewState === "idle") {
+  if (state.historyView.getState().viewState === "idle") {
     state.historyView.load();
   }
   renderHistoryView();
 }
 
-/* ---------- Rendering -------------------------------------------------- */
 
+/* ---------- System Status Dashboard (#114) ---------------------------- */
 /* Consumes only apiClient.getSystemStatus() (public GET /health in
    the #103 contract). Components/metrics/incidents render only when
    declared by the backend and the session has the read scope. */
@@ -2470,7 +2492,6 @@ function renderSystemStatusPage(section) {
 
 /* ---------- Rendering -------------------------------------------------- */
 
-
 function renderLoginForm() {
   var form = document.createElement("form");
   form.className = "auth-form";
@@ -2562,27 +2583,6 @@ function renderPage(route) {
     document.title = page.title + " — " + state.config.appName;
   }
   section.setAttribute("aria-labelledby", "page-title");
-  var surfaceStates = {
-    query: state.queryState && state.queryState.status,
-    execution: state.executionDashboardState &&
-      state.executionDashboardState.viewState,
-    trace: state.traceViewState && state.traceViewState.viewState,
-    memory: state.memoryViewState && state.memoryViewState.viewState,
-    knowledge: state.knowledgeViewState &&
-      state.knowledgeViewState.viewState,
-    learning: state.learningViewState &&
-      state.learningViewState.viewState,
-    evolution: state.evolutionViewState &&
-      state.evolutionViewState.viewState,
-    history: state.historyViewState &&
-      state.historyViewState.viewState,
-  };
-  if (Object.prototype.hasOwnProperty.call(surfaceStates, route.name)) {
-    var uiState = uiStateForView(surfaceStates[route.name] || "idle");
-    section.setAttribute("data-ui-state", uiState);
-    section.setAttribute("aria-busy",
-      String(uiState === "loading" || uiState === "retry"));
-  }
   section.appendChild(heading);
   section.appendChild(paragraph);
   if (route.name === "login") {
@@ -2633,10 +2633,6 @@ function renderPage(route) {
 }
 
 function onRouteChange(focusMain) {
-  if (state.route === "system-status" && state.systemStatusView &&
-      resolveRoute(window.location.hash).name !== "system-status") {
-    state.systemStatusView.stop();
-  }
   var route = resolveRoute(window.location.hash);
   if (state.route === "execution" && route.name !== "execution" &&
       state.executionDashboard) {
@@ -2646,6 +2642,11 @@ function onRouteChange(focusMain) {
   if (state.route === "trace" && route.name !== "trace" &&
       state.traceView) {
     state.traceView.stop();
+  }
+  if (state.route === "system-status" &&
+      route.name !== "system-status" && state.systemStatusView) {
+    /* Automatic refresh never continues after leaving the page. */
+    state.systemStatusView.stop();
   }
   if (state.auth && route.name !== "not-found") {
     var guard = state.auth.guardRoute(route.name);
@@ -2663,7 +2664,16 @@ function onRouteChange(focusMain) {
     // Fallback route: normalize empty hash to the default page.
     history.replaceState(null, "", "#/" + DEFAULT_ROUTE);
   }
+  var telemetryEnd = state.telemetry
+    ? state.telemetry.startTimer() : null;
+  var previousRoute = state.route;
   renderPage(route);
+  if (telemetryEnd) {
+    telemetryEnd("route_transition", route.name, {
+      route: route.name, fromRoute: previousRoute || undefined,
+    });
+    telemetryEnd("page_load", route.name, { route: route.name });
+  }
   setNavOpen(false);
   if (focusMain) {
     var main = document.getElementById("main-content");
@@ -2674,29 +2684,27 @@ function onRouteChange(focusMain) {
 /* ---------- Error boundary --------------------------------------------- */
 
 function installErrorBoundary() {
-  if (window.LlmStates &&
-      window.LlmStates.installGlobalErrorBoundary(
-        function (descriptor) {
-          noteUiError({ kind: descriptor.category });
-          showAlert("error",
-            descriptor.title + ". " + descriptor.message);
-          setGlobalStatus("error", "Erro na interface");
-          setLoading(false);
-        })) {
+  function fallback(descriptor) {
+    if (state.telemetry) {
+      state.telemetry.recordUiError("unknown");
+    }
+    // Safe message only: no stack, no internal detail, no user data.
+    showAlert("error", descriptor.title + ". " + descriptor.message);
+    setGlobalStatus("error", "Erro na interface");
+    setLoading(false);
+  }
+  if (typeof window !== "undefined" && window.LlmUiStates &&
+      window.LlmUiStates.installGlobalErrorBoundary(fallback)) {
     return;
   }
   window.addEventListener("error", function () {
-    // Safe message only: no stack, no internal detail, no user data.
-    showAlert("error",
-      "Algo deu errado na interface. Recarregue a página; se persistir, " +
-      "avise o suporte informando o horário.");
-    setGlobalStatus("error", "Erro na interface");
-    setLoading(false);
+    fallback({ title: "Algo deu errado na interface",
+      message: "Recarregue a página; se persistir, avise o suporte " +
+        "informando o horário." });
   });
   window.addEventListener("unhandledrejection", function () {
-    showAlert("error",
-      "Uma operação da interface falhou. Tente novamente.");
-    setLoading(false);
+    fallback({ title: "Operação não concluída",
+      message: "Uma operação da interface falhou. Tente novamente." });
   });
 }
 
@@ -2704,11 +2712,17 @@ function installErrorBoundary() {
 
 function applyConfig(config) {
   state.config = config;
+  state.uiStates = typeof window !== "undefined"
+    ? window.LlmUiStates || null : null;
   state.auth = createAuthManager(config);
-  state.uiStates = createUiStatesLayer(config);
-  state.uiStateSnapshot = state.uiStates
-    ? state.uiStates.getState() : null;
+  state.telemetry = createTelemetryController(config);
   state.apiClient = createShellApiClient(config);
+  if (state.telemetry) {
+    state.telemetry.measureStartup();
+    state.telemetry.collectWebVitals();
+    state.telemetry.collectResources();
+    state.telemetry.observeWebVitals();
+  }
   state.query = createQueryController(config);
   state.queryState = state.query ? state.query.getState() : null;
   state.executionDashboard =
@@ -2819,9 +2833,6 @@ if (typeof module !== "undefined" && module.exports) {
     createCognitiveController: createCognitiveController,
     createHistoryController: createHistoryController,
     createSystemStatusController: createSystemStatusController,
-    createUiStatesLayer: createUiStatesLayer,
-    mapUiError: mapUiError,
-    renderUiState: renderUiState,
-    uiStateForView: uiStateForView,
+    createTelemetryController: createTelemetryController,
   };
 }

@@ -115,6 +115,7 @@ from src.api.routes_ui_docs import router as ui_docs_router
 from src.api.routes_ui_system_status import (
     router as ui_system_status_router,
 )
+from src.api.routes_ui_telemetry import router as ui_telemetry_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -549,4 +550,11 @@ app.include_router(
 # against a deployed backend.
 app.include_router(
     ui_system_status_router,
+)
+
+# UI Performance & Telemetry (#115): declared coverage gate.
+# Ready never proves live telemetry in a real browser; telemetry
+# stays disabled by default and never captures query/secret data.
+app.include_router(
+    ui_telemetry_router,
 )
