@@ -112,6 +112,9 @@ from src.api.routes_ui_integration import (
     router as ui_integration_router,
 )
 from src.api.routes_ui_docs import router as ui_docs_router
+from src.api.routes_ui_system_status import (
+    router as ui_system_status_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -539,4 +542,11 @@ app.include_router(
 # documented in a real browser against a live backend.
 app.include_router(
     ui_docs_router,
+)
+
+# UI Observability & System Status Dashboard (#114): declared
+# coverage gate. Ready never proves live status in a real browser
+# against a deployed backend.
+app.include_router(
+    ui_system_status_router,
 )

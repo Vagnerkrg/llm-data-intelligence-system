@@ -751,3 +751,16 @@ def get_ui_docs_platform() -> "UiDocsPlatform":
     from src.ui_docs.platform import UiDocsPlatform
 
     return UiDocsPlatform(UiDocsConfig.from_env())
+
+
+def get_ui_system_status_platform() -> "UiSystemStatusPlatform":
+    """UI Observability & System Status Dashboard gate (#114).
+
+    Declared-evidence gate only; it never reads the repository.
+    Ready never proves live status in a real browser against a
+    deployed backend.
+    """
+    from src.ui_system_status.config import UiSystemStatusConfig
+    from src.ui_system_status.platform import UiSystemStatusPlatform
+
+    return UiSystemStatusPlatform(UiSystemStatusConfig.from_env())
