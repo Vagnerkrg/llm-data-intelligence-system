@@ -661,3 +661,16 @@ def get_ui_execution_platform() -> "UiExecutionPlatform":
     from src.ui_execution.platform import UiExecutionPlatform
 
     return UiExecutionPlatform(UiExecutionConfig.from_env())
+
+
+def get_ui_trace_platform() -> "UiTracePlatform":
+    """Cognitive Trace Visualization gate platform (#107).
+
+    Declared-evidence gate only; it never reads or mutates real
+    executions or traces. The backend remains authoritative for
+    trace events, ordering and authorization.
+    """
+    from src.ui_trace.config import UiTraceConfig
+    from src.ui_trace.platform import UiTracePlatform
+
+    return UiTracePlatform(UiTraceConfig.from_env())

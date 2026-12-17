@@ -1,5 +1,6 @@
 /* Application Shell (#102) + Authentication & Authorization UI (#104)
- * + Query Interface (#105) + Execution Dashboard (#106).
+ * + Query Interface (#105) + Execution Dashboard (#106)
+ * + Cognitive Trace Visualization (#107).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -31,6 +32,12 @@ var DEFAULT_CONFIG = {
   // backend declares a non-terminal execution status.
   executionPollIntervalMs: 3000,
   executionPollMaxAttempts: 40,
+  // Cognitive Trace (#107): bounded incremental polling while the
+  // backend declares a non-terminal status; rendered-event cap for
+  // very large traces (truncation is declared, never hidden).
+  tracePollIntervalMs: 3000,
+  tracePollMaxAttempts: 40,
+  traceMaxEvents: 500,
 };
 
 function validateConfig(raw) {
@@ -75,6 +82,22 @@ function validateConfig(raw) {
       raw.executionPollMaxAttempts <= 300
         ? raw.executionPollMaxAttempts
         : DEFAULT_CONFIG.executionPollMaxAttempts,
+    tracePollIntervalMs:
+      Number.isInteger(raw.tracePollIntervalMs) &&
+      raw.tracePollIntervalMs >= 1000 &&
+      raw.tracePollIntervalMs <= 60000
+        ? raw.tracePollIntervalMs
+        : DEFAULT_CONFIG.tracePollIntervalMs,
+    tracePollMaxAttempts:
+      Number.isInteger(raw.tracePollMaxAttempts) &&
+      raw.tracePollMaxAttempts >= 0 &&
+      raw.tracePollMaxAttempts <= 300
+        ? raw.tracePollMaxAttempts
+        : DEFAULT_CONFIG.tracePollMaxAttempts,
+    traceMaxEvents:
+      Number.isInteger(raw.traceMaxEvents) &&
+      raw.traceMaxEvents >= 10 && raw.traceMaxEvents <= 5000
+        ? raw.traceMaxEvents : DEFAULT_CONFIG.traceMaxEvents,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -124,9 +147,9 @@ var ROUTES = {
   "trace": {
     title: "Trace cognitivo",
     heading: "Trace cognitivo",
-    body: "Detalhes do trace desta execução serão apresentados " +
-      "nesta área quando a visualização correspondente estiver " +
-      "disponível. Nenhum dado é inventado pela interface.",
+    body: "Etapas cognitivas e eventos desta execução na ordem " +
+      "declarada pelo backend. Nenhum dado é inventado pela " +
+      "interface.",
   },
   "memory": {
     title: "Memória",
@@ -218,6 +241,8 @@ var state = {
   executionId: null,
   executionDashboard: null,
   executionDashboardState: null,
+  traceView: null,
+  traceViewState: null,
 };
 
 function setLoading(isLoading) {
@@ -971,6 +996,367 @@ function renderExecutionDetailPlaceholder(section, route) {
   }
 }
 
+
+/* ---------- Cognitive Trace Visualization (#107) ---------------------- */
+/* Consumes GET /executions/{id}/trace through the API Client (#103)
+   getExecutionTrace(), reflects read authorization from #104 and is
+   reached from the Execution Dashboard (#106). Events render in
+   backend order with textContent only; metadata arrives sanitized
+   from the trace layer and secrets are never shown. */
+
+function createTraceController(config) {
+  if (typeof window === "undefined" || !window.LlmTrace) {
+    return null;
+  }
+  return window.LlmTrace.createTraceController({
+    config: {
+      tracePollIntervalMs: config.tracePollIntervalMs,
+      tracePollMaxAttempts: config.tracePollMaxAttempts,
+      traceMaxEvents: config.traceMaxEvents,
+    },
+    apiClient: state.apiClient,
+    auth: state.auth,
+    onChange: function (traceState) {
+      state.traceViewState = traceState;
+      if (traceState.executionId) {
+        state.executionId = traceState.executionId;
+      }
+      if (state.route === "trace") { renderTraceView(); }
+    },
+  });
+}
+
+function tracePanel(title) {
+  var panel = el("section", "trace-panel");
+  panel.appendChild(el("h3", null, title));
+  return panel;
+}
+
+function appendTraceRows(list, entries) {
+  entries.forEach(function (entry) {
+    var row = el("div", "trace-metadata__row");
+    row.appendChild(el("dt", null, entry.key));
+    row.appendChild(el("dd", null, entry.value));
+    list.appendChild(row);
+  });
+}
+
+function traceTimeText(value) {
+  var formatted = window.LlmTrace
+    ? window.LlmTrace.formatTimestamp(value) : null;
+  return formatted || "horário não informado";
+}
+
+function renderTraceEvent(event, ts) {
+  var item = el("li", "trace-event");
+  item.setAttribute("data-state", event.state);
+  var expanded = Boolean(ts.expandedKeys[event.key]);
+  var button = el("button", "trace-event__button");
+  button.type = "button";
+  button.setAttribute("aria-expanded", String(expanded));
+  button.setAttribute("aria-current",
+    String(ts.selectedKey === event.key));
+  button.setAttribute("aria-label",
+    "Evento " + event.sequence + ": " +
+    (event.eventType || "tipo não informado") +
+    " (" + event.stateLabel + ")");
+  button.appendChild(el("span", "trace-event__mark", event.mark));
+  button.appendChild(el("span", null,
+    "#" + event.sequence + " " +
+    (event.eventType || "evento sem tipo declarado") +
+    " (" + event.stateLabel + ")"));
+  button.appendChild(el("span", "trace-event__meta",
+    traceTimeText(event.timestamp)));
+  var duration = window.LlmTrace.formatDuration(event.durationMs);
+  if (duration) {
+    button.appendChild(el("span", "trace-event__meta", duration));
+  }
+  button.addEventListener("click", function () {
+    if (!state.traceView) { return; }
+    if (ts.selectedKey === event.key) {
+      state.traceView.toggleEvent(event.key);
+    } else {
+      state.traceView.select(event.key);
+    }
+  });
+  item.appendChild(button);
+  if (expanded) {
+    var details = el("div", "trace-event__details");
+    var list = el("dl", "trace-metadata");
+    appendTraceRows(list, [
+      { key: "event_id", value: event.eventId || "não informado" },
+      { key: "componente",
+        value: event.component || "não informado" },
+      { key: "categoria", value: event.category },
+    ]);
+    appendTraceRows(list, event.metadataEntries);
+    details.appendChild(list);
+    item.appendChild(details);
+  }
+  return item;
+}
+
+function renderTraceDetails(ts) {
+  var panel = tracePanel("Detalhes do evento");
+  var event = ts.selectedEvent;
+  if (!event) {
+    panel.appendChild(el("p", "trace-empty",
+      "Selecione um evento da timeline para ver os detalhes " +
+      "declarados pelo backend."));
+    return panel;
+  }
+  var list = el("dl", "trace-metadata");
+  var stageLabel = "não informado";
+  ts.groups.forEach(function (group) {
+    if (group.id === event.stageId) { stageLabel = group.label; }
+  });
+  appendTraceRows(list, [
+    { key: "Estágio", value: stageLabel },
+    { key: "Status", value: event.stateLabel },
+    { key: "Tipo", value: event.eventType || "não informado" },
+    { key: "Horário", value: traceTimeText(event.timestamp) },
+    { key: "Duração",
+      value: window.LlmTrace.formatDuration(event.durationMs) ||
+        "não informada" },
+    { key: "event_id", value: event.eventId || "não informado" },
+    { key: "execution_id", value: event.executionId },
+    { key: "correlation_id",
+      value: event.correlationId || ts.correlationId ||
+        "não informado" },
+  ]);
+  panel.appendChild(list);
+  panel.appendChild(el("h4", null, "Metadata (sanitizada)"));
+  if (event.metadataEntries.length) {
+    var metadata = el("dl", "trace-metadata");
+    appendTraceRows(metadata, event.metadataEntries);
+    panel.appendChild(metadata);
+  } else {
+    panel.appendChild(el("p", "trace-empty",
+      "Nenhuma metadata segura declarada para este evento."));
+  }
+  return panel;
+}
+
+function renderTraceView() {
+  var region = document.getElementById("trace-view");
+  if (!region) { return; }
+  var ts = state.traceViewState;
+  region.textContent = "";
+  if (!ts || ts.viewState === "idle") {
+    region.appendChild(el("p", "trace-empty",
+      "Nenhuma execução selecionada. Abra o trace a partir do " +
+      "dashboard de uma execução."));
+    var queryLink = el("a", "button", "Ir para Consulta");
+    queryLink.href = "#/query";
+    region.appendChild(queryLink);
+    return;
+  }
+
+  var header = el("div", "trace-header");
+  var headerText = el("div");
+  headerText.appendChild(el("h2", null, "Trace cognitivo"));
+  if (ts.executionId) {
+    headerText.appendChild(el("p", "trace-id",
+      "#" + ts.executionId));
+  }
+  header.appendChild(headerText);
+  var actions = el("div", "trace-actions");
+  var back = el("a", "button button--ghost",
+    "Voltar ao dashboard");
+  back.href = "#/execution/" +
+    encodeURIComponent(ts.executionId || "");
+  actions.appendChild(back);
+  var refresh = el("button", "button button--ghost",
+    ts.busy ? "Atualizando…" : "Atualizar");
+  refresh.type = "button";
+  refresh.disabled = !ts.canRefresh;
+  refresh.setAttribute("aria-label",
+    "Atualizar trace manualmente");
+  refresh.addEventListener("click", function () {
+    if (state.traceView) { state.traceView.refresh(); }
+  });
+  actions.appendChild(refresh);
+  var expand = el("button", "button button--ghost", "Expandir tudo");
+  expand.type = "button";
+  expand.addEventListener("click", function () {
+    if (state.traceView) { state.traceView.expandAll(); }
+  });
+  actions.appendChild(expand);
+  var collapse = el("button", "button button--ghost",
+    "Recolher tudo");
+  collapse.type = "button";
+  collapse.addEventListener("click", function () {
+    if (state.traceView) { state.traceView.collapseAll(); }
+  });
+  actions.appendChild(collapse);
+  header.appendChild(actions);
+  region.appendChild(header);
+
+  if (ts.viewState === "loading") {
+    var loading = el("div", "trace-skeleton", "Carregando trace…");
+    loading.setAttribute("role", "status");
+    loading.setAttribute("aria-live", "polite");
+    loading.setAttribute("aria-busy", "true");
+    region.appendChild(loading);
+    return;
+  }
+
+  if (ts.error && !ts.trace) {
+    var errorBox = el("div", "alert alert--error");
+    errorBox.setAttribute("role", "alert");
+    errorBox.appendChild(el("p", null, ts.error.message));
+    if (ts.error.correlationId) {
+      errorBox.appendChild(el("p", "trace-muted",
+        "Código de correlação: " + ts.error.correlationId));
+    }
+    region.appendChild(errorBox);
+    return;
+  }
+
+  if (ts.viewState === "empty") {
+    region.appendChild(el("p", "trace-empty",
+      "O backend não retornou eventos de trace para esta " +
+      "execução."));
+    return;
+  }
+
+  if (ts.viewState === "partial" || ts.viewState === "unknown") {
+    var partial = el("div", "alert alert--warning");
+    partial.setAttribute("role", "status");
+    var text = ts.viewState === "unknown"
+      ? "O status declarado da execução é desconhecido; os " +
+        "eventos são exibidos como retornados."
+      : "Trace parcial: parte das informações está indisponível " +
+        "ou há erros registrados.";
+    partial.appendChild(el("p", null, text));
+    if (ts.truncated) {
+      partial.appendChild(el("p", null,
+        "Exibindo " + ts.events.length + " de " + ts.totalEvents +
+        " eventos (limite da interface)."));
+    }
+    if (ts.error) {
+      partial.appendChild(el("p", null, ts.error.message));
+    }
+    region.appendChild(partial);
+  }
+
+  var summary = el("p", "trace-muted",
+    "Status declarado: " + (ts.status || "não informado") +
+    " · " + ts.totalEvents + " evento(s)" +
+    (ts.correlationId
+      ? " · correlation_id: " + ts.correlationId : "") +
+    (ts.polling.active
+      ? " · atualização automática ativa" : "") +
+    (ts.polling.exhausted
+      ? " · limite de atualizações automáticas atingido" : ""));
+  summary.setAttribute("role", "status");
+  summary.setAttribute("aria-live", "polite");
+  region.appendChild(summary);
+  if (ts.activeEvent) {
+    region.appendChild(el("p", "trace-muted",
+      "Evento ativo: #" + ts.activeEvent.sequence + " " +
+      (ts.activeEvent.eventType || "tipo não informado")));
+  }
+
+  var layout = el("div", "trace-layout");
+  var timeline = tracePanel("Timeline");
+  var groups = el("ol", "trace-groups");
+  groups.setAttribute("aria-label",
+    "Estágios e eventos do trace na ordem do backend");
+  ts.groups.forEach(function (group) {
+    var groupItem = el("li", "trace-group");
+    groupItem.setAttribute("data-tone", group.tone);
+    groupItem.setAttribute("data-state", group.state);
+    var collapsed = Boolean(ts.collapsedGroups[group.id]);
+    var toggle = el("button", "trace-group__toggle");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.appendChild(el("span", null, group.mark));
+    toggle.appendChild(el("span", null,
+      group.label + " (" + group.stateLabel + ")"));
+    toggle.appendChild(el("span", "trace-group__meta",
+      group.events.length + " evento(s)"));
+    toggle.addEventListener("click", function () {
+      if (state.traceView) { state.traceView.toggleGroup(group.id); }
+    });
+    groupItem.appendChild(toggle);
+    if (!collapsed) {
+      if (group.events.length) {
+        var eventList = el("ol", "trace-events");
+        group.events.forEach(function (event) {
+          eventList.appendChild(renderTraceEvent(event, ts));
+        });
+        groupItem.appendChild(eventList);
+      } else {
+        groupItem.appendChild(el("p", "trace-empty",
+          "Nenhum evento declarado neste estágio."));
+      }
+    }
+    groups.appendChild(groupItem);
+  });
+  timeline.appendChild(groups);
+  layout.appendChild(timeline);
+  layout.appendChild(renderTraceDetails(ts));
+  region.appendChild(layout);
+
+  if (ts.errors.length) {
+    var errorsPanel = tracePanel("Erros registrados");
+    var errorList = el("ul", "trace-errors");
+    ts.errors.forEach(function (error) {
+      var item = el("li", null,
+        (error.errorType || "erro") + " — " + error.message +
+        " (" + traceTimeText(error.timestamp) + ")" +
+        (error.recoverable ? " · recuperável" : ""));
+      errorList.appendChild(item);
+    });
+    errorsPanel.appendChild(errorList);
+    region.appendChild(errorsPanel);
+  }
+  if (ts.metrics.length) {
+    var metricsPanel = tracePanel("Métricas declaradas");
+    var metricList = el("ul", "trace-metrics");
+    ts.metrics.forEach(function (metric) {
+      metricList.appendChild(el("li", null,
+        metric.name + ": " +
+        (metric.value === null ? "não informado" : metric.value) +
+        (metric.unit ? " " + metric.unit : "")));
+    });
+    metricsPanel.appendChild(metricList);
+    region.appendChild(metricsPanel);
+  }
+}
+
+function renderTracePage(section, route) {
+  var view = el("div", "trace-view");
+  view.id = "trace-view";
+  view.setAttribute("aria-live", "off");
+  section.appendChild(view);
+  var executionId = route.param || state.executionId;
+  if (!state.traceView) {
+    view.appendChild(el("p", "trace-empty",
+      "Visualização de trace indisponível nesta implantação."));
+    return;
+  }
+  if (!executionId) {
+    state.traceView.load(null);
+    renderTraceView();
+    return;
+  }
+  state.executionId = executionId;
+  var current = state.traceView.getState();
+  if (current.executionId !== executionId ||
+      current.viewState === "idle") {
+    state.traceView.load(executionId);
+    renderTraceView();
+  } else {
+    renderTraceView();
+    if (current.nonTerminal && !current.busy) {
+      state.traceView.refresh();
+      renderTraceView();
+    }
+  }
+}
+
 /* ---------- Rendering -------------------------------------------------- */
 
 function renderLoginForm() {
@@ -1075,7 +1461,10 @@ function renderPage(route) {
   if (route.name === "execution") {
     renderExecutionPage(section, route);
   }
-  if (["trace", "memory", "knowledge", "learning", "evolution"]
+  if (route.name === "trace") {
+    renderTracePage(section, route);
+  }
+  if (["memory", "knowledge", "learning", "evolution"]
       .indexOf(route.name) >= 0) {
     renderExecutionDetailPlaceholder(section, route);
   }
@@ -1108,6 +1497,10 @@ function onRouteChange(focusMain) {
       state.executionDashboard) {
     /* Polling never continues after leaving the dashboard. */
     state.executionDashboard.stop();
+  }
+  if (state.route === "trace" && route.name !== "trace" &&
+      state.traceView) {
+    state.traceView.stop();
   }
   if (state.auth && route.name !== "not-found") {
     var guard = state.auth.guardRoute(route.name);
@@ -1163,6 +1556,9 @@ function applyConfig(config) {
     createExecutionDashboardController(config);
   state.executionDashboardState = state.executionDashboard
     ? state.executionDashboard.getState() : null;
+  state.traceView = createTraceController(config);
+  state.traceViewState = state.traceView
+    ? state.traceView.getState() : null;
   var name = document.getElementById("app-name");
   if (name) { name.textContent = config.appName; }
   var badge = document.getElementById("environment-badge");
@@ -1241,5 +1637,6 @@ if (typeof module !== "undefined" && module.exports) {
     createQueryController: createQueryController,
     createExecutionDashboardController:
       createExecutionDashboardController,
+    createTraceController: createTraceController,
   };
 }

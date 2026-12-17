@@ -83,7 +83,8 @@ class ComponentTests(unittest.TestCase):
                          {"appName", "environment", "apiBaseUrl",
                           "apiTimeoutMs", "apiRetryMaxAttempts", "authMode", "queryMaxLength",
                           "queryRecentLimit", "executionPollIntervalMs",
-                          "executionPollMaxAttempts"})
+                          "executionPollMaxAttempts", "tracePollIntervalMs",
+                          "tracePollMaxAttempts", "traceMaxEvents"})
         self.assertTrue(config["apiBaseUrl"].startswith("/"))
 
 
