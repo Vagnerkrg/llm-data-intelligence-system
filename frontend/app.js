@@ -4,7 +4,8 @@
  * + Memory & Knowledge Views (#108)
  * + Learning & Evolution Views (#109)
  * + Execution History (#110) + Error & Loading States (#111)
- * + Observability & System Status Dashboard (#114).
+ * + Observability & System Status Dashboard (#114)
+ * + UI Performance & Telemetry (#115).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -67,6 +68,14 @@ var DEFAULT_CONFIG = {
   systemStatusRefreshMaxAttempts: 20,
   systemStatusDetailMaxLength: 500,
   systemStatusMaxComponents: 50,
+  // UI Performance & Telemetry (#115): disabled unless explicitly
+  // enabled; no transport or endpoint is invented by the shell.
+  telemetryEnabled: false,
+  telemetrySampleRate: 1,
+  telemetryBatchSize: 20,
+  telemetryMaxQueue: 200,
+  telemetrySlowRequestMs: 2000,
+  telemetrySlowPageMs: 3000,
 };
 
 function validateConfig(raw) {
@@ -210,6 +219,29 @@ function validateConfig(raw) {
       raw.systemStatusMaxComponents <= 100
         ? raw.systemStatusMaxComponents
         : DEFAULT_CONFIG.systemStatusMaxComponents,
+    telemetryEnabled: raw.telemetryEnabled === true,
+    telemetrySampleRate:
+      typeof raw.telemetrySampleRate === "number" &&
+      raw.telemetrySampleRate >= 0 && raw.telemetrySampleRate <= 1
+        ? raw.telemetrySampleRate : DEFAULT_CONFIG.telemetrySampleRate,
+    telemetryBatchSize:
+      Number.isInteger(raw.telemetryBatchSize) &&
+      raw.telemetryBatchSize >= 1 && raw.telemetryBatchSize <= 100
+        ? raw.telemetryBatchSize : DEFAULT_CONFIG.telemetryBatchSize,
+    telemetryMaxQueue:
+      Number.isInteger(raw.telemetryMaxQueue) &&
+      raw.telemetryMaxQueue >= 10 && raw.telemetryMaxQueue <= 1000
+        ? raw.telemetryMaxQueue : DEFAULT_CONFIG.telemetryMaxQueue,
+    telemetrySlowRequestMs:
+      Number.isInteger(raw.telemetrySlowRequestMs) &&
+      raw.telemetrySlowRequestMs >= 100 &&
+      raw.telemetrySlowRequestMs <= 60000
+        ? raw.telemetrySlowRequestMs
+        : DEFAULT_CONFIG.telemetrySlowRequestMs,
+    telemetrySlowPageMs:
+      Number.isInteger(raw.telemetrySlowPageMs) &&
+      raw.telemetrySlowPageMs >= 100 && raw.telemetrySlowPageMs <= 60000
+        ? raw.telemetrySlowPageMs : DEFAULT_CONFIG.telemetrySlowPageMs,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -368,6 +400,7 @@ var state = {
   systemStatusViewState: null,
   uiStates: null,
   uiStateSnapshot: null,
+  telemetry: null,
 };
 
 function setLoading(isLoading) {
@@ -490,6 +523,34 @@ function createAuthManager(config) {
   });
 }
 
+/* UI Performance & Telemetry (#115): measurement only, disabled by
+ * default, transport injected by the deployment
+ * (window.__TELEMETRY_TRANSPORT__); failure never affects the UI and
+ * no query/prompt/response/secret content is ever captured. */
+function createTelemetryController(config) {
+  if (typeof window === "undefined" || !window.LlmTelemetry) {
+    return null;
+  }
+  try {
+    return window.LlmTelemetry.createTelemetry({
+      config: {
+        enabled: config.telemetryEnabled,
+        environment: config.environment,
+        sampleRate: config.telemetrySampleRate,
+        batchSize: config.telemetryBatchSize,
+        maxQueue: config.telemetryMaxQueue,
+        thresholds: {
+          slowRequestMs: config.telemetrySlowRequestMs,
+          slowPageMs: config.telemetrySlowPageMs,
+        },
+      },
+      transport: window.__TELEMETRY_TRANSPORT__ || null,
+    });
+  } catch (error) {
+    return null;
+  }
+}
+
 function createShellApiClient(config) {
   if (typeof window === "undefined" || !window.LlmApiClient) {
     return null;
@@ -505,6 +566,16 @@ function createShellApiClient(config) {
        closure, and 401/403 land in distinct handlers. */
     authProvider: state.auth,
     hooks: {
+      onRequestStart: function (event) {
+        if (state.telemetry) {
+          state.telemetry.apiHooks().onRequestStart(event);
+        }
+      },
+      onRequestEnd: function (event) {
+        if (state.telemetry) {
+          state.telemetry.apiHooks().onRequestEnd(event);
+        }
+      },
       onLoadingChange: function (event) {
         setLoading(event.loading);
       },
@@ -2708,7 +2779,14 @@ function applyConfig(config) {
   state.uiStates = createUiStatesLayer(config);
   state.uiStateSnapshot = state.uiStates
     ? state.uiStates.getState() : null;
+  state.telemetry = createTelemetryController(config);
   state.apiClient = createShellApiClient(config);
+  if (state.telemetry) {
+    state.telemetry.measureStartup();
+    state.telemetry.collectWebVitals();
+    state.telemetry.collectResources();
+    state.telemetry.observeWebVitals();
+  }
   state.query = createQueryController(config);
   state.queryState = state.query ? state.query.getState() : null;
   state.executionDashboard =
@@ -2823,5 +2901,6 @@ if (typeof module !== "undefined" && module.exports) {
     mapUiError: mapUiError,
     renderUiState: renderUiState,
     uiStateForView: uiStateForView,
+    createTelemetryController: createTelemetryController,
   };
 }

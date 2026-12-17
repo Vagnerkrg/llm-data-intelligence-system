@@ -98,7 +98,11 @@ class ComponentTests(unittest.TestCase):
                           "systemStatusRefreshIntervalMs",
                           "systemStatusRefreshMaxAttempts",
                           "systemStatusDetailMaxLength",
-                          "systemStatusMaxComponents"})
+                          "systemStatusMaxComponents",
+                          "telemetryEnabled", "telemetrySampleRate",
+                          "telemetryBatchSize", "telemetryMaxQueue",
+                          "telemetrySlowRequestMs",
+                          "telemetrySlowPageMs"})
         self.assertTrue(config["apiBaseUrl"].startswith("/"))
 
 

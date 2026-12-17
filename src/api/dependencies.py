@@ -764,3 +764,16 @@ def get_ui_system_status_platform() -> "UiSystemStatusPlatform":
     from src.ui_system_status.platform import UiSystemStatusPlatform
 
     return UiSystemStatusPlatform(UiSystemStatusConfig.from_env())
+
+
+def get_ui_telemetry_platform() -> "UiTelemetryPlatform":
+    """UI Performance & Telemetry gate platform (#115).
+
+    Declared-evidence gate only; it never reads the repository.
+    Ready never proves live telemetry in a real browser against a
+    deployed backend.
+    """
+    from src.ui_telemetry.config import UiTelemetryConfig
+    from src.ui_telemetry.platform import UiTelemetryPlatform
+
+    return UiTelemetryPlatform(UiTelemetryConfig.from_env())
