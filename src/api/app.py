@@ -108,6 +108,9 @@ from src.api.routes_ui_learning_evolution import (
 )
 from src.api.routes_ui_history import router as ui_history_router
 from src.api.routes_ui_states import router as ui_states_router
+from src.api.routes_ui_integration import (
+    router as ui_integration_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -521,4 +524,11 @@ app.include_router(
 # never proves every live view renders every state accessibly.
 app.include_router(
     ui_states_router,
+)
+
+# UI Integration Test Suite (#112): offline cross-layer suite plus
+# declared coverage gate. Ready never proves a live backend,
+# browser, screen reader or responsive device was exercised.
+app.include_router(
+    ui_integration_router,
 )

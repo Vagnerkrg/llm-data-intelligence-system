@@ -725,3 +725,16 @@ def get_ui_states_platform() -> "UiStatesPlatform":
     from src.ui_states.platform import UiStatesPlatform
 
     return UiStatesPlatform(UiStatesConfig.from_env())
+
+
+def get_ui_integration_platform() -> "UiIntegrationPlatform":
+    """UI Integration Test Suite gate platform (#112).
+
+    Declared-evidence gate only; the suite itself runs offline
+    under Node with fixtures/mocks. Ready never proves a live
+    backend, browser or screen reader was exercised.
+    """
+    from src.ui_integration.config import UiIntegrationConfig
+    from src.ui_integration.platform import UiIntegrationPlatform
+
+    return UiIntegrationPlatform(UiIntegrationConfig.from_env())
