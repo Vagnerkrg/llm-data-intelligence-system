@@ -103,6 +103,9 @@ from src.api.routes_ui_trace import router as ui_trace_router
 from src.api.routes_ui_memory_knowledge import (
     router as ui_memory_knowledge_router,
 )
+from src.api.routes_ui_learning_evolution import (
+    router as ui_learning_evolution_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -495,4 +498,11 @@ app.include_router(
 # never proves the views work against a deployed backend.
 app.include_router(
     ui_memory_knowledge_router,
+)
+
+# Learning & Evolution Views (#109): frontend pages plus declared
+# coverage gate. Backend remains source of truth; ready never proves
+# the views work against a deployed backend.
+app.include_router(
+    ui_learning_evolution_router,
 )

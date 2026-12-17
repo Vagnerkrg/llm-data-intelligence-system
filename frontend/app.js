@@ -1,7 +1,8 @@
 /* Application Shell (#102) + Authentication & Authorization UI (#104)
  * + Query Interface (#105) + Execution Dashboard (#106)
  * + Cognitive Trace Visualization (#107)
- * + Memory & Knowledge Views (#108).
+ * + Memory & Knowledge Views (#108)
+ * + Learning & Evolution Views (#109).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -44,6 +45,9 @@ var DEFAULT_CONFIG = {
   retrievalMaxItems: 200,
   retrievalContentMaxLength: 4000,
   retrievalPreviewLength: 280,
+  // Learning & Evolution (#109): display guardrails only.
+  learningEvolutionMaxEvents: 200,
+  learningEvolutionContentMaxLength: 4000,
 };
 
 function validateConfig(raw) {
@@ -124,6 +128,18 @@ function validateConfig(raw) {
       raw.retrievalPreviewLength <= 1000
         ? raw.retrievalPreviewLength
         : DEFAULT_CONFIG.retrievalPreviewLength,
+    learningEvolutionMaxEvents:
+      Number.isInteger(raw.learningEvolutionMaxEvents) &&
+      raw.learningEvolutionMaxEvents >= 1 &&
+      raw.learningEvolutionMaxEvents <= 1000
+        ? raw.learningEvolutionMaxEvents
+        : DEFAULT_CONFIG.learningEvolutionMaxEvents,
+    learningEvolutionContentMaxLength:
+      Number.isInteger(raw.learningEvolutionContentMaxLength) &&
+      raw.learningEvolutionContentMaxLength >= 200 &&
+      raw.learningEvolutionContentMaxLength <= 20000
+        ? raw.learningEvolutionContentMaxLength
+        : DEFAULT_CONFIG.learningEvolutionContentMaxLength,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -192,16 +208,16 @@ var ROUTES = {
   "learning": {
     title: "Aprendizado",
     heading: "Aprendizado",
-    body: "Sinais de aprendizado desta execução serão apresentados " +
-      "nesta área quando a visualização correspondente estiver " +
-      "disponível.",
+    body: "Sinais e resultados de aprendizado desta execução, " +
+      "somente com dados declarados pela API. Nenhum sinal é " +
+      "fabricado.",
   },
   "evolution": {
     title: "Evolução",
     heading: "Evolução",
-    body: "Decisões de evolução desta execução serão apresentadas " +
-      "nesta área quando a visualização correspondente estiver " +
-      "disponível.",
+    body: "Decisões e adaptações de evolução desta execução, " +
+      "como fornecidas pelo backend. Risco e resultado nunca são " +
+      "inferidos.",
   },
   "history": {
     title: "Histórico",
@@ -271,6 +287,10 @@ var state = {
   memoryViewState: null,
   knowledgeView: null,
   knowledgeViewState: null,
+  learningView: null,
+  learningViewState: null,
+  evolutionView: null,
+  evolutionViewState: null,
 };
 
 function setLoading(isLoading) {
@@ -1630,6 +1650,271 @@ function renderRetrievalPage(section, route, kind) {
   renderRetrievalView(kind);
 }
 
+
+/* ---------- Learning & Evolution Views (#109) ------------------------ */
+/* Consumes getLearning()/getEvolution() through the API Client (#103),
+   reflects read authorization from #104 and cross-links dashboard
+   (#106), trace (#107) and memory/knowledge (#108). The UI never
+   implements learning/evolution or executes adaptations; risk,
+   status, before/after and history render only when declared. */
+function createCognitiveController(kind, config) {
+  if (typeof window === "undefined" || !window.LlmLearningEvolution) {
+    return null;
+  }
+  var factory = kind === "learning"
+    ? window.LlmLearningEvolution.createLearningController
+    : window.LlmLearningEvolution.createEvolutionController;
+  return factory({
+    config: config, apiClient: state.apiClient, auth: state.auth,
+    onChange: function (viewState) {
+      if (kind === "learning") { state.learningViewState = viewState; }
+      else { state.evolutionViewState = viewState; }
+      if (viewState.executionId) {
+        state.executionId = viewState.executionId;
+      }
+      if (state.route === kind) { renderCognitiveView(kind); }
+    },
+  });
+}
+function cognitiveRows(list, entries) {
+  entries.forEach(function (entry) {
+    var row = el("div", "cognitive-metadata__row");
+    row.appendChild(el("dt", null, entry.key));
+    row.appendChild(el("dd", null, entry.value));
+    list.appendChild(row);
+  });
+}
+function renderCognitiveDetails(kind, viewState) {
+  var panel = el("section", "cognitive-panel");
+  panel.appendChild(el("h3", null, "Detalhes"));
+  var event = viewState.selectedEvent;
+  if (!event) {
+    panel.appendChild(el("p", "cognitive-muted",
+      "Selecione um evento para ver os detalhes declarados."));
+    return panel;
+  }
+  var list = el("dl", "cognitive-metadata");
+  var rows = [{ key: "Categoria", value: event.categoryLabel }];
+  if (event.id) { rows.push({ key: "Identificador", value: event.id }); }
+  if (event.type) { rows.push({ key: "Tipo", value: event.type }); }
+  if (event.confidence !== null) {
+    rows.push({ key: "Confiança declarada",
+      value: String(event.confidence) });
+  }
+  if (event.success !== null) {
+    rows.push({ key: "Sucesso declarado",
+      value: event.success ? "sim" : "não" });
+  }
+  if (event.applied !== null) {
+    rows.push({ key: "Adaptação aplicada (declarado)",
+      value: event.applied ? "sim" : "não" });
+  }
+  if (event.trigger) {
+    rows.push({ key: "Gatilho declarado", value: event.trigger });
+  }
+  if (event.riskLevel) {
+    rows.push({ key: "Nível de risco declarado",
+      value: event.riskLevel });
+  }
+  if (event.status) {
+    rows.push({ key: "Status declarado", value: event.status });
+  }
+  if (event.evaluationRef) {
+    rows.push({ key: "Avaliação relacionada (declarada)",
+      value: event.evaluationRef });
+  }
+  var time = window.LlmLearningEvolution
+    .formatTimestamp(event.timestamp);
+  if (time) { rows.push({ key: "Horário", value: time }); }
+  cognitiveRows(list, rows);
+  cognitiveRows(list, event.provenanceEntries);
+  cognitiveRows(list, event.resultEntries);
+  cognitiveRows(list, event.metadataEntries);
+  panel.appendChild(list);
+  if (event.beforeAfter) {
+    panel.appendChild(el("h4", null, "Antes / depois (declarado)"));
+    if (event.beforeAfter.before) {
+      panel.appendChild(el("p", "cognitive-content",
+        "Antes: " + event.beforeAfter.before));
+    }
+    if (event.beforeAfter.after) {
+      panel.appendChild(el("p", "cognitive-content",
+        "Depois: " + event.beforeAfter.after));
+    }
+  }
+  if (event.description) {
+    panel.appendChild(el("h4", null, "Descrição sanitizada"));
+    panel.appendChild(el("p", "cognitive-content", event.description));
+    if (event.descriptionTruncated) {
+      panel.appendChild(el("p", "cognitive-muted",
+        "Descrição truncada para exibição segura."));
+    }
+  }
+  return panel;
+}
+function renderCognitiveView(kind) {
+  var region = document.getElementById(kind + "-view");
+  if (!region) { return; }
+  region.textContent = "";
+  var viewState = kind === "learning"
+    ? state.learningViewState : state.evolutionViewState;
+  var controller = kind === "learning"
+    ? state.learningView : state.evolutionView;
+  var other = kind === "learning" ? "evolution" : "learning";
+  var nav = el("nav", "cognitive-nav");
+  nav.setAttribute("aria-label", "Navegação da execução");
+  [["execution", "Dashboard"], ["trace", "Trace"],
+   ["memory", "Memória"], ["knowledge", "Conhecimento"],
+   [other, other === "learning" ? "Aprendizado" : "Evolução"]]
+    .forEach(function (pair) {
+      var link = el("a", "button button--ghost", pair[1]);
+      link.href = "#/" + pair[0] + "/" +
+        encodeURIComponent(state.executionId || "");
+      nav.appendChild(link);
+    });
+  region.appendChild(nav);
+  if (!viewState || !viewState.executionId) {
+    region.appendChild(el("p", "cognitive-muted",
+      "Nenhuma execução selecionada. Abra esta área a partir do " +
+      "dashboard da execução."));
+    return;
+  }
+  var header = el("div", "cognitive-header");
+  header.appendChild(el("p", "cognitive-muted",
+    "Execução #" + viewState.executionId +
+    (viewState.correlationId
+      ? " · correlação " + viewState.correlationId : "")));
+  var actions = el("div", "cognitive-actions");
+  var refresh = el("button", "button button--ghost", "Atualizar");
+  refresh.type = "button"; refresh.disabled = viewState.busy;
+  refresh.addEventListener("click", function () {
+    if (controller) { controller.refresh(); }
+  });
+  actions.appendChild(refresh);
+  header.appendChild(actions); region.appendChild(header);
+  if (viewState.viewState === "loading") {
+    var loading = el("div", "cognitive-skeleton",
+      kind === "learning" ? "Carregando aprendizado…"
+        : "Carregando evolução…");
+    loading.setAttribute("role", "status");
+    region.appendChild(loading); return;
+  }
+  if (viewState.error && !viewState.model) {
+    var box = el("div", "alert alert--error");
+    box.setAttribute("role", "alert");
+    box.appendChild(el("p", null, viewState.error.message));
+    region.appendChild(box); return;
+  }
+  if (viewState.viewState === "empty") {
+    region.appendChild(el("p", "cognitive-muted",
+      kind === "learning"
+        ? "Nenhum sinal ou resultado de aprendizado foi declarado " +
+          "para esta execução."
+        : "Nenhuma decisão ou adaptação de evolução foi declarada " +
+          "para esta execução."));
+    return;
+  }
+  var summary = viewState.summary;
+  if (summary) {
+    var parts = Object.keys(summary.counts).map(function (c) {
+      return summary.counts[c] + " em " +
+        window.LlmLearningEvolution.CATEGORIES[c].toLowerCase();
+    });
+    var text = summary.total + " evento(s) declarado(s): " +
+      parts.join(", ") + ".";
+    if (summary.confidenceCount) {
+      text += " Confiança declarada entre " + summary.confidenceMin +
+        " e " + summary.confidenceMax + ".";
+    }
+    if (summary.truncated) {
+      text += " Lista truncada pelo limite de exibição.";
+    }
+    region.appendChild(el("p", "cognitive-muted", text));
+  }
+  var layout = el("div", "cognitive-layout");
+  var listPanel = el("section", "cognitive-panel");
+  listPanel.appendChild(el("h3", null,
+    kind === "learning" ? "Sinais e resultados" : "Decisões e adaptações"));
+  var groups = el("ol", "cognitive-groups");
+  groups.setAttribute("aria-label", "Eventos agrupados por categoria");
+  viewState.groups.forEach(function (group) {
+    var groupItem = el("li", null);
+    var collapsed = Boolean(viewState.collapsedGroups[group.id]);
+    var toggle = el("button", "cognitive-group__toggle",
+      (collapsed ? "▸ " : "▾ ") + group.label +
+      " (" + group.items.length + ")");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.addEventListener("click", function () {
+      if (controller) { controller.toggleGroup(group.id); }
+    });
+    groupItem.appendChild(toggle);
+    if (!collapsed) {
+      var items = el("ol", "cognitive-items");
+      group.items.forEach(function (event) {
+        var li = el("li", "cognitive-item");
+        var expanded = Boolean(viewState.expandedKeys[event.key]);
+        var marks = [];
+        if (event.success === true) { marks.push("sucesso declarado"); }
+        if (event.success === false) { marks.push("sem sucesso declarado"); }
+        if (event.applied === true) { marks.push("aplicada (declarado)"); }
+        if (event.riskLevel) { marks.push("risco " + event.riskLevel); }
+        var button = el("button", "cognitive-item__button",
+          (expanded ? "▾ " : "▸ ") + event.title +
+          (marks.length ? " — " + marks.join(", ") : ""));
+        button.type = "button";
+        button.setAttribute("aria-expanded", String(expanded));
+        if (viewState.selectedKey === event.key) {
+          button.setAttribute("aria-current", "true");
+        }
+        button.addEventListener("click", function () {
+          if (controller) { controller.toggleEvent(event.key); }
+        });
+        li.appendChild(button);
+        if (expanded && event.description) {
+          li.appendChild(el("p", "cognitive-content",
+            event.description));
+        }
+        var time = window.LlmLearningEvolution
+          .formatTimestamp(event.timestamp);
+        if (time) {
+          li.appendChild(el("p", "cognitive-meta", time));
+        }
+        items.appendChild(li);
+      });
+      groupItem.appendChild(items);
+    }
+    groups.appendChild(groupItem);
+  });
+  listPanel.appendChild(groups);
+  layout.appendChild(listPanel);
+  layout.appendChild(renderCognitiveDetails(kind, viewState));
+  region.appendChild(layout);
+}
+function renderCognitivePage(section, route, kind) {
+  var view = el("div", "cognitive-view");
+  view.id = kind + "-view"; view.setAttribute("aria-live", "off");
+  section.appendChild(view);
+  var controller = kind === "learning"
+    ? state.learningView : state.evolutionView;
+  var executionId = route.param || state.executionId;
+  if (!controller) {
+    view.appendChild(el("p", "cognitive-muted",
+      "Visualização indisponível nesta implantação."));
+    return;
+  }
+  if (!executionId) {
+    controller.load(null); renderCognitiveView(kind); return;
+  }
+  state.executionId = executionId;
+  var current = controller.getState();
+  if (current.executionId !== executionId ||
+      current.viewState === "idle") {
+    controller.load(executionId);
+  }
+  renderCognitiveView(kind);
+}
+
 /* ---------- Rendering -------------------------------------------------- */
 
 function renderLoginForm() {
@@ -1740,8 +2025,8 @@ function renderPage(route) {
   if (route.name === "memory" || route.name === "knowledge") {
     renderRetrievalPage(section, route, route.name);
   }
-  if (["learning", "evolution"].indexOf(route.name) >= 0) {
-    renderExecutionDetailPlaceholder(section, route);
+  if (route.name === "learning" || route.name === "evolution") {
+    renderCognitivePage(section, route, route.name);
   }
   if (route.name === "unauthorized" || route.name === "forbidden") {
     var action = document.createElement("a");
@@ -1840,6 +2125,12 @@ function applyConfig(config) {
   state.knowledgeView = createRetrievalController("knowledge", config);
   state.knowledgeViewState = state.knowledgeView
     ? state.knowledgeView.getState() : null;
+  state.learningView = createCognitiveController("learning", config);
+  state.learningViewState = state.learningView
+    ? state.learningView.getState() : null;
+  state.evolutionView = createCognitiveController("evolution", config);
+  state.evolutionViewState = state.evolutionView
+    ? state.evolutionView.getState() : null;
   var name = document.getElementById("app-name");
   if (name) { name.textContent = config.appName; }
   var badge = document.getElementById("environment-badge");
@@ -1920,5 +2211,6 @@ if (typeof module !== "undefined" && module.exports) {
       createExecutionDashboardController,
     createTraceController: createTraceController,
     createRetrievalController: createRetrievalController,
+    createCognitiveController: createCognitiveController,
   };
 }
