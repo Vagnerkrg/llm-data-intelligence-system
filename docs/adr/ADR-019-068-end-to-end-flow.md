@@ -21,3 +21,4 @@ contra backend/navegador reais fica para a integração, sem
 inventar contrato nem estado.
 
 Note: CI retrigger after Deploy development instability (all other checks green).
+Note: second CI retrigger after Deploy production instability (10/11 green).
