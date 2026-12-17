@@ -40,3 +40,5 @@ sem transformar o dashboard em nova fonte de verdade.
 - Seções que o backend não declarar aparecem como indisponíveis/
   sem dados — honestidade preferível a número fabricado. Se o
   contrato publicar summaries dedicados, a fiação é aditiva.
+
+CI retrigger note: duplicate renderer renamed; re-running checks.
