@@ -19,3 +19,5 @@ independente; vazio = "insufficient data".
 Fluxo demonstrável ponta a ponta com testes sob Node; validação
 contra backend/navegador reais fica para a integração, sem
 inventar contrato nem estado.
+
+Note: CI retrigger after Deploy development instability (all other checks green).
