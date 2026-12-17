@@ -738,3 +738,16 @@ def get_ui_integration_platform() -> "UiIntegrationPlatform":
     from src.ui_integration.platform import UiIntegrationPlatform
 
     return UiIntegrationPlatform(UiIntegrationConfig.from_env())
+
+
+def get_ui_docs_platform() -> "UiDocsPlatform":
+    """UI Architecture & UX Documentation gate platform (#113).
+
+    Declared-evidence gate only; it never reads the repository.
+    Ready never proves the UI behaves as documented in a real
+    browser against a live backend.
+    """
+    from src.ui_docs.config import UiDocsConfig
+    from src.ui_docs.platform import UiDocsPlatform
+
+    return UiDocsPlatform(UiDocsConfig.from_env())
