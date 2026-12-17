@@ -2756,7 +2756,7 @@ function renderCognitiveDashboard() {
   grid.appendChild(navPanel);
 }
 
-function renderCognitivePage(section, route) {
+function renderCognitiveDashboardPage(section, route) {
   var region = el("div", "cognitive-dashboard");
   region.id = "cognitive-dashboard-region";
   section.appendChild(region);
@@ -3116,7 +3116,7 @@ function renderPage(route) {
     renderHistoryPage(section);
   }
   if (route.name === "cognitive") {
-    renderCognitivePage(section, route);
+    renderCognitiveDashboardPage(section, route);
   }
   if (route.name === "system-status") {
     renderSystemStatusPage(section);
