@@ -1,1 +1,1 @@
-{"apiBaseUrl":"/api/v1","apiRetryMaxAttempts":3,"apiTimeoutMs":30000,"appName":"LLM Data Intelligence System","authMode":"session","environment":"development"}
+{"apiBaseUrl": "/api/v1", "apiRetryMaxAttempts": 3, "apiTimeoutMs": 30000, "appName": "LLM Data Intelligence System", "authMode": "session", "environment": "development", "queryMaxLength": 4000, "queryRecentLimit": 5}

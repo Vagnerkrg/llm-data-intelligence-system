@@ -387,7 +387,8 @@ class ClientStaticTests(unittest.TestCase):
         self.assertEqual(
             set(config),
             {"appName", "environment", "apiBaseUrl", "apiTimeoutMs",
-             "apiRetryMaxAttempts", "authMode"})
+             "apiRetryMaxAttempts", "authMode", "queryMaxLength",
+                          "queryRecentLimit"})
         self.assertTrue(config["apiBaseUrl"].startswith("/"))
 
     def test_honest_executions_list_gap(self):

@@ -1,4 +1,5 @@
-/* Application Shell (#102) + Authentication & Authorization UI (#104).
+/* Application Shell (#102) + Authentication & Authorization UI (#104)
+ * + Query Interface (#105).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -22,6 +23,10 @@ var DEFAULT_CONFIG = {
   apiRetryMaxAttempts: 3,
   // session (httpOnly cookie, default) | api-key (memory only) | oidc
   authMode: "session",
+  // Query Interface (#105) UI-side guardrails; backend stays
+  // authoritative for the real query limit.
+  queryMaxLength: 4000,
+  queryRecentLimit: 5,
 };
 
 function validateConfig(raw) {
@@ -48,6 +53,12 @@ function validateConfig(raw) {
       ? raw.apiRetryMaxAttempts : DEFAULT_CONFIG.apiRetryMaxAttempts,
     authMode: ["session", "api-key", "oidc"].indexOf(raw.authMode) >= 0
       ? raw.authMode : DEFAULT_CONFIG.authMode,
+    queryMaxLength: Number.isInteger(raw.queryMaxLength) &&
+      raw.queryMaxLength >= 100 && raw.queryMaxLength <= 20000
+      ? raw.queryMaxLength : DEFAULT_CONFIG.queryMaxLength,
+    queryRecentLimit: Number.isInteger(raw.queryRecentLimit) &&
+      raw.queryRecentLimit >= 0 && raw.queryRecentLimit <= 20
+      ? raw.queryRecentLimit : DEFAULT_CONFIG.queryRecentLimit,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -86,9 +97,7 @@ var ROUTES = {
   "query": {
     title: "Consulta",
     heading: "Consulta",
-    body: "Faça uma pergunta em linguagem natural sobre os seus dados. " +
-      "Esta página é um placeholder do Application Shell; o formulário " +
-      "de consulta chega em issue própria.",
+    body: "Faça uma pergunta em linguagem natural sobre os seus dados.",
   },
   "execution": {
     title: "Execução",
@@ -129,10 +138,14 @@ var ROUTES = {
 var DEFAULT_ROUTE = "query";
 
 function resolveRoute(hash) {
-  var name = String(hash || "").replace(/^#\/?/, "").split(/[/?]/)[0];
+  var parts = String(hash || "").replace(/^#\/?/, "").split(/[/?]/);
+  var name = parts[0];
   if (!name) { return { name: DEFAULT_ROUTE, fallback: true }; }
   if (Object.prototype.hasOwnProperty.call(ROUTES, name)) {
-    return { name: name, fallback: false };
+    /* Optional segment (e.g. #/execution/<execution_id>) is kept as
+       a plain identifier; it is rendered with textContent only. */
+    var param = parts[1] ? decodeURIComponent(parts[1]) : null;
+    return { name: name, fallback: false, param: param };
   }
   return { name: "not-found", fallback: false, requested: name };
 }
@@ -149,6 +162,9 @@ var state = {
   apiClient: null,
   auth: null,
   authState: null,
+  query: null,
+  queryState: null,
+  executionId: null,
 };
 
 function setLoading(isLoading) {
@@ -292,6 +308,253 @@ function renderAuthArea() {
   }
 }
 
+
+/* ---------- Query Interface (#105) ------------------------------------- */
+/* The page only collects the question; submission goes exclusively
+   through the API Client (#103) ask() -> POST /ask, authorization is
+   reflected from the auth layer (#104) and the backend re-checks.
+   execution_id returned by the API is persisted in UI state and the
+   user is taken to the Execution View. */
+
+function createQueryController(config) {
+  if (typeof window === "undefined" || !window.LlmQuery) {
+    return null;
+  }
+  return window.LlmQuery.createQueryController({
+    config: {
+      queryMaxLength: config.queryMaxLength,
+      queryRecentLimit: config.queryRecentLimit,
+    },
+    apiClient: state.apiClient,
+    auth: state.auth,
+    onChange: function (queryState) {
+      state.queryState = queryState;
+      if (queryState.executionId) {
+        state.executionId = queryState.executionId;
+      }
+      if (state.route === "query") { renderQueryFeedback(); }
+    },
+  });
+}
+
+function el(tag, className, text) {
+  var node = document.createElement(tag);
+  if (className) { node.className = className; }
+  if (text !== undefined) { node.textContent = text; }
+  return node;
+}
+
+function renderQueryFeedback() {
+  var region = document.getElementById("query-feedback");
+  if (!region || !state.queryState) { return; }
+  var qs = state.queryState;
+  region.textContent = "";
+  var input = document.getElementById("query-input");
+  var submit = document.getElementById("query-submit");
+  var cancel = document.getElementById("query-cancel");
+  var counter = document.getElementById("query-counter");
+  if (counter) {
+    counter.textContent = qs.query.length + " / " + qs.maxLength +
+      " caracteres";
+  }
+  if (input) {
+    input.disabled = qs.busy;
+    input.setAttribute("aria-invalid",
+      String(Boolean(qs.validationError)));
+  }
+  if (submit) {
+    submit.disabled = !state.query || !state.query.canSubmit();
+    submit.textContent = qs.busy ? "Analisando…" : "Analisar";
+  }
+  if (cancel) { cancel.hidden = !qs.busy; }
+
+  if (qs.validationError) {
+    var validation = el("p", "alert alert--warning",
+      qs.validationError);
+    validation.setAttribute("role", "alert");
+    region.appendChild(validation);
+  }
+  if (qs.busy) {
+    var processing = el("div", "query-feedback");
+    processing.appendChild(el("p", null,
+      qs.status === "loading"
+        ? "Enviando consulta…" : "Analisando…"));
+    processing.appendChild(renderPipeline(null));
+    region.appendChild(processing);
+  }
+  if (qs.status === "success" && qs.executionId) {
+    var success = el("div", "alert alert--success");
+    success.setAttribute("role", "status");
+    success.appendChild(el("p", null,
+      "Execução criada: " + qs.executionId));
+    var open = el("a", "button button--ghost",
+      "Ver execução");
+    open.href = "#/execution/" +
+      encodeURIComponent(qs.executionId);
+    success.appendChild(open);
+    region.appendChild(success);
+    region.appendChild(renderPipeline(qs.executionStatus));
+  }
+  if ((qs.status === "error" || qs.status === "timeout" ||
+       qs.status === "cancelled") && qs.error) {
+    var errorBox = el("div", "alert alert--error");
+    errorBox.setAttribute("role", "alert");
+    errorBox.appendChild(el("p", null, qs.error.message));
+    if (qs.error.correlationId) {
+      errorBox.appendChild(el("p", "muted",
+        "Código de correlação: " + qs.error.correlationId));
+    }
+    region.appendChild(errorBox);
+  }
+  renderRecentQueries();
+}
+
+function renderPipeline(executionStatus) {
+  var list = el("ol", "query-pipeline");
+  list.setAttribute("aria-label", "Estágios da execução");
+  var stages = window.LlmQuery
+    ? window.LlmQuery.pipelineState(executionStatus) : [];
+  var marks = { done: "✓", active: "●", pending: "○" };
+  var words = { done: "concluído", active: "em andamento",
+                pending: "aguardando" };
+  stages.forEach(function (stage) {
+    var item = el("li", "query-pipeline__stage");
+    item.setAttribute("data-state", stage.state);
+    item.appendChild(el("span", null, marks[stage.state]));
+    item.appendChild(el("span", null,
+      stage.label + " (" + words[stage.state] + ")"));
+    list.appendChild(item);
+  });
+  return list;
+}
+
+function renderRecentQueries() {
+  var region = document.getElementById("query-recent");
+  if (!region || !state.queryState) { return; }
+  region.textContent = "";
+  var recent = state.queryState.recent;
+  if (!recent.length) { return; }
+  region.appendChild(el("h2", null, "Consultas recentes"));
+  var list = el("ul", "query-recent__list");
+  recent.forEach(function (item) {
+    var li = document.createElement("li");
+    var chip = el("button", "query-chip", item.query);
+    chip.type = "button";
+    chip.addEventListener("click", function () {
+      var input = document.getElementById("query-input");
+      if (input) { input.value = item.query; input.focus(); }
+      if (state.query) { state.query.setQuery(item.query); }
+    });
+    li.appendChild(chip);
+    list.appendChild(li);
+  });
+  region.appendChild(list);
+  var clear = el("button", "button button--ghost",
+    "Limpar recentes");
+  clear.type = "button";
+  clear.addEventListener("click", function () {
+    if (state.query) { state.query.clearRecent(); }
+  });
+  region.appendChild(clear);
+}
+
+function renderQueryPage(section) {
+  var form = el("form", "query-form");
+  form.setAttribute("novalidate", "");
+  var label = el("label", null, "Faça sua pergunta");
+  label.htmlFor = "query-input";
+  var input = el("textarea", "query-input");
+  input.id = "query-input";
+  input.name = "query";
+  input.rows = 4;
+  input.maxLength = state.config.queryMaxLength;
+  input.placeholder =
+    "Ex.: Quais foram as vendas totais por mês?";
+  input.setAttribute("aria-describedby",
+    "query-help query-counter");
+  if (state.queryState) { input.value = state.queryState.query; }
+  var help = el("p", "muted",
+    "A pergunta é enviada para análise; nenhum dado é inventado " +
+    "pela interface. Enter envia; Shift+Enter quebra a linha.");
+  help.id = "query-help";
+  var meta = el("div", "query-meta");
+  var counter = el("span", null, "0 / " +
+    state.config.queryMaxLength + " caracteres");
+  counter.id = "query-counter";
+  counter.setAttribute("aria-live", "polite");
+  meta.appendChild(counter);
+  var actions = el("div", "query-actions");
+  var cancel = el("button", "button button--ghost", "Cancelar");
+  cancel.type = "button";
+  cancel.id = "query-cancel";
+  cancel.hidden = true;
+  cancel.addEventListener("click", function () {
+    if (state.query) { state.query.cancel(); }
+  });
+  var submit = el("button", "button", "Analisar");
+  submit.type = "submit";
+  submit.id = "query-submit";
+  submit.disabled = true;
+  actions.appendChild(cancel);
+  actions.appendChild(submit);
+  form.appendChild(label);
+  form.appendChild(input);
+  form.appendChild(help);
+  form.appendChild(meta);
+  form.appendChild(actions);
+
+  input.addEventListener("input", function () {
+    if (state.query) { state.query.setQuery(input.value); }
+  });
+  input.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (!state.query) { return; }
+    state.query.setQuery(input.value);
+    state.query.submit().then(function (qs) {
+      if (qs.status === "success" && qs.executionId) {
+        window.location.hash = "#/execution/" +
+          encodeURIComponent(qs.executionId);
+      }
+    });
+  });
+  section.appendChild(form);
+
+  var feedback = el("div", "query-feedback");
+  feedback.id = "query-feedback";
+  feedback.setAttribute("aria-live", "polite");
+  section.appendChild(feedback);
+
+  if (window.LlmQuery && window.LlmQuery.QUERY_EXAMPLES.length) {
+    var examples = el("div", "query-examples");
+    examples.appendChild(el("h2", null, "Exemplos"));
+    var list = el("ul", "query-examples__list");
+    window.LlmQuery.QUERY_EXAMPLES.forEach(function (example) {
+      var li = document.createElement("li");
+      var chip = el("button", "query-chip", example);
+      chip.type = "button";
+      chip.addEventListener("click", function () {
+        input.value = example;
+        input.focus();
+        if (state.query) { state.query.setQuery(example); }
+      });
+      li.appendChild(chip);
+      list.appendChild(li);
+    });
+    examples.appendChild(list);
+    section.appendChild(examples);
+  }
+  var recent = el("div", "query-recent");
+  recent.id = "query-recent";
+  section.appendChild(recent);
+  renderQueryFeedback();
+}
+
 /* ---------- Rendering -------------------------------------------------- */
 
 function renderLoginForm() {
@@ -390,6 +653,28 @@ function renderPage(route) {
   if (route.name === "login") {
     section.appendChild(renderLoginForm());
   }
+  if (route.name === "query") {
+    renderQueryPage(section);
+  }
+  if (route.name === "execution") {
+    var executionId = route.param || state.executionId;
+    if (executionId) {
+      state.executionId = executionId;
+      var idLine = document.createElement("p");
+      idLine.textContent = "Execução: " + executionId;
+      section.appendChild(idLine);
+      if (window.LlmQuery) {
+        section.appendChild(renderPipeline(
+          state.queryState && state.queryState.executionStatus));
+      }
+    } else {
+      var empty = document.createElement("p");
+      empty.className = "query-empty";
+      empty.textContent = "Nenhuma execução selecionada. " +
+        "Envie uma consulta para começar.";
+      section.appendChild(empty);
+    }
+  }
   if (route.name === "unauthorized" || route.name === "forbidden") {
     var action = document.createElement("a");
     action.className = "button";
@@ -463,6 +748,8 @@ function applyConfig(config) {
   state.config = config;
   state.auth = createAuthManager(config);
   state.apiClient = createShellApiClient(config);
+  state.query = createQueryController(config);
+  state.queryState = state.query ? state.query.getState() : null;
   var name = document.getElementById("app-name");
   if (name) { name.textContent = config.appName; }
   var badge = document.getElementById("environment-badge");
@@ -538,5 +825,6 @@ if (typeof module !== "undefined" && module.exports) {
     resolveRoute: resolveRoute,
     createShellApiClient: createShellApiClient,
     createAuthManager: createAuthManager,
+    createQueryController: createQueryController,
   };
 }

@@ -635,3 +635,16 @@ def get_ui_auth_platform() -> "UiAuthPlatform":
     from src.ui_auth.platform import UiAuthPlatform
 
     return UiAuthPlatform(UiAuthConfig.from_env())
+
+
+def get_ui_query_platform() -> "UiQueryPlatform":
+    """Query Interface gate platform (#105).
+
+    Declared-evidence gate only; it never accepts or runs queries.
+    POST /ask remains the only query entry point and the backend
+    remains authoritative for validation and authorization.
+    """
+    from src.ui_query.config import UiQueryConfig
+    from src.ui_query.platform import UiQueryPlatform
+
+    return UiQueryPlatform(UiQueryConfig.from_env())

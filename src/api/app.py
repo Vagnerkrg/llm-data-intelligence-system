@@ -97,6 +97,7 @@ from src.api.routes_ui_api_client import (
     router as ui_api_client_router,
 )
 from src.api.routes_ui_auth import router as ui_auth_router
+from src.api.routes_ui_query import router as ui_query_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -460,4 +461,11 @@ app.include_router(
 # proves a real session provider is wired in deployment.
 app.include_router(
     ui_auth_router,
+)
+
+# Query Interface (#105): frontend query page plus declared coverage
+# gate. POST /ask remains the only query entry point; ready never
+# proves the page works against a deployed backend.
+app.include_router(
+    ui_query_router,
 )
