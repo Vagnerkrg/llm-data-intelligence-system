@@ -648,3 +648,16 @@ def get_ui_query_platform() -> "UiQueryPlatform":
     from src.ui_query.platform import UiQueryPlatform
 
     return UiQueryPlatform(UiQueryConfig.from_env())
+
+
+def get_ui_execution_platform() -> "UiExecutionPlatform":
+    """Execution Dashboard gate platform (#106).
+
+    Declared-evidence gate only; it never reads or mutates real
+    executions. The backend remains authoritative for execution
+    state, authorization and cancellation support.
+    """
+    from src.ui_execution.config import UiExecutionConfig
+    from src.ui_execution.platform import UiExecutionPlatform
+
+    return UiExecutionPlatform(UiExecutionConfig.from_env())
