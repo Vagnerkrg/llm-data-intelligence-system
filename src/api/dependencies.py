@@ -777,3 +777,20 @@ def get_ui_telemetry_platform() -> "UiTelemetryPlatform":
     from src.ui_telemetry.platform import UiTelemetryPlatform
 
     return UiTelemetryPlatform(UiTelemetryConfig.from_env())
+
+def get_ui_cognitive_dashboard_platform() -> "UiCognitiveDashboardPlatform":
+    """Cognitive Dashboard gate platform (#116).
+
+    Declared-evidence gate only; it never reads the repository.
+    Ready never proves the dashboard live in a real browser against
+    a deployed backend.
+    """
+    from src.ui_cognitive_dashboard.config import (
+        UiCognitiveDashboardConfig,
+    )
+    from src.ui_cognitive_dashboard.platform import (
+        UiCognitiveDashboardPlatform,
+    )
+
+    return UiCognitiveDashboardPlatform(
+        UiCognitiveDashboardConfig.from_env())

@@ -116,6 +116,9 @@ from src.api.routes_ui_system_status import (
     router as ui_system_status_router,
 )
 from src.api.routes_ui_telemetry import router as ui_telemetry_router
+from src.api.routes_ui_cognitive_dashboard import (
+    router as ui_cognitive_dashboard_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -557,4 +560,11 @@ app.include_router(
 # stays disabled by default and never captures query/secret data.
 app.include_router(
     ui_telemetry_router,
+)
+
+# Cognitive Dashboard (#116): declared coverage gate. Ready never
+# proves the dashboard live in a real browser against a deployed
+# backend; undeclared sections stay partial.
+app.include_router(
+    ui_cognitive_dashboard_router,
 )

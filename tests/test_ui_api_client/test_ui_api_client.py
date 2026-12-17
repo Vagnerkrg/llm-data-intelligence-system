@@ -408,7 +408,13 @@ class ClientStaticTests(unittest.TestCase):
                           "telemetryEnabled", "telemetrySampleRate",
                           "telemetryBatchSize", "telemetryMaxQueue",
                           "telemetrySlowRequestMs",
-                          "telemetrySlowPageMs"})
+                          "telemetrySlowPageMs",
+                          "cognitivePollIntervalMs",
+                          "cognitivePollMaxAttempts",
+                          "cognitiveAnswerMaxLength",
+                          "cognitiveSummaryMaxLength",
+                          "cognitiveMaxTransitions",
+                          "cognitiveMaxMetrics"})
         self.assertTrue(config["apiBaseUrl"].startswith("/"))
 
     def test_honest_executions_list_gap(self):

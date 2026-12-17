@@ -5,7 +5,8 @@
  * + Learning & Evolution Views (#109)
  * + Execution History (#110) + Error & Loading States (#111)
  * + Observability & System Status Dashboard (#114)
- * + UI Performance & Telemetry (#115).
+ * + UI Performance & Telemetry (#115)
+ * + Cognitive Dashboard (#116).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -76,6 +77,14 @@ var DEFAULT_CONFIG = {
   telemetryMaxQueue: 200,
   telemetrySlowRequestMs: 2000,
   telemetrySlowPageMs: 3000,
+  // Cognitive Dashboard (#116): bounded automatic updates only
+  // while the backend declares a non-terminal execution status.
+  cognitivePollIntervalMs: 3000,
+  cognitivePollMaxAttempts: 40,
+  cognitiveAnswerMaxLength: 20000,
+  cognitiveSummaryMaxLength: 500,
+  cognitiveMaxTransitions: 50,
+  cognitiveMaxMetrics: 24,
 };
 
 function validateConfig(raw) {
@@ -242,6 +251,42 @@ function validateConfig(raw) {
       Number.isInteger(raw.telemetrySlowPageMs) &&
       raw.telemetrySlowPageMs >= 100 && raw.telemetrySlowPageMs <= 60000
         ? raw.telemetrySlowPageMs : DEFAULT_CONFIG.telemetrySlowPageMs,
+    cognitivePollIntervalMs:
+      Number.isInteger(raw.cognitivePollIntervalMs) &&
+      raw.cognitivePollIntervalMs >= 1000 &&
+      raw.cognitivePollIntervalMs <= 60000
+        ? raw.cognitivePollIntervalMs
+        : DEFAULT_CONFIG.cognitivePollIntervalMs,
+    cognitivePollMaxAttempts:
+      Number.isInteger(raw.cognitivePollMaxAttempts) &&
+      raw.cognitivePollMaxAttempts >= 0 &&
+      raw.cognitivePollMaxAttempts <= 300
+        ? raw.cognitivePollMaxAttempts
+        : DEFAULT_CONFIG.cognitivePollMaxAttempts,
+    cognitiveAnswerMaxLength:
+      Number.isInteger(raw.cognitiveAnswerMaxLength) &&
+      raw.cognitiveAnswerMaxLength >= 200 &&
+      raw.cognitiveAnswerMaxLength <= 50000
+        ? raw.cognitiveAnswerMaxLength
+        : DEFAULT_CONFIG.cognitiveAnswerMaxLength,
+    cognitiveSummaryMaxLength:
+      Number.isInteger(raw.cognitiveSummaryMaxLength) &&
+      raw.cognitiveSummaryMaxLength >= 80 &&
+      raw.cognitiveSummaryMaxLength <= 2000
+        ? raw.cognitiveSummaryMaxLength
+        : DEFAULT_CONFIG.cognitiveSummaryMaxLength,
+    cognitiveMaxTransitions:
+      Number.isInteger(raw.cognitiveMaxTransitions) &&
+      raw.cognitiveMaxTransitions >= 1 &&
+      raw.cognitiveMaxTransitions <= 200
+        ? raw.cognitiveMaxTransitions
+        : DEFAULT_CONFIG.cognitiveMaxTransitions,
+    cognitiveMaxMetrics:
+      Number.isInteger(raw.cognitiveMaxMetrics) &&
+      raw.cognitiveMaxMetrics >= 1 &&
+      raw.cognitiveMaxMetrics <= 100
+        ? raw.cognitiveMaxMetrics
+        : DEFAULT_CONFIG.cognitiveMaxMetrics,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -345,6 +390,13 @@ var ROUTES = {
     body: "Você está autenticado, mas não tem permissão para este " +
       "recurso. Se precisar de acesso, fale com o administrador.",
   },
+  "cognitive": {
+    title: "Dashboard cognitivo",
+    heading: "Dashboard cognitivo",
+    body: "Visão consolidada do estado cognitivo, da execução, " +
+      "da avaliação, do aprendizado e da evolução desta execução, " +
+      "somente com dados declarados pela API.",
+  },
   "system-status": {
     title: "Status do sistema",
     heading: "Status do sistema",
@@ -401,6 +453,8 @@ var state = {
   uiStates: null,
   uiStateSnapshot: null,
   telemetry: null,
+  cognitiveDashboard: null,
+  cognitiveDashboardState: null,
 };
 
 function setLoading(isLoading) {
@@ -729,6 +783,11 @@ function renderQueryFeedback() {
     open.href = "#/execution/" +
       encodeURIComponent(qs.executionId);
     success.appendChild(open);
+    var cognitive = el("a", "button button--ghost",
+      "Ver dashboard cognitivo");
+    cognitive.href = "#/cognitive/" +
+      encodeURIComponent(qs.executionId);
+    success.appendChild(cognitive);
     region.appendChild(success);
     region.appendChild(renderPipeline(qs.executionStatus));
   }
@@ -2348,6 +2407,383 @@ function renderHistoryPage(section) {
   renderHistoryView();
 }
 
+/* ---------- Cognitive Dashboard (#116) -------------------------------- */
+/* Consolidated read-only view over API Client (#103) models only.
+   Detailed views keep ownership; summaries use declared fields,
+   partial sections are named, and rendering is textContent only. */
+
+function createCognitiveDashboardController(config) {
+  if (typeof window === "undefined" ||
+      !window.LlmCognitiveDashboard) {
+    return null;
+  }
+  return window.LlmCognitiveDashboard
+    .createCognitiveDashboardController({
+      config: config,
+      apiClient: state.apiClient,
+      auth: state.auth,
+      onChange: function (dashboardState) {
+        state.cognitiveDashboardState = dashboardState;
+        if (dashboardState.executionId) {
+          state.executionId = dashboardState.executionId;
+        }
+        if (state.route === "cognitive") {
+          renderCognitiveDashboard();
+        }
+      },
+    });
+}
+
+function cognitivePanel(title, wide) {
+  var panel = el("section",
+    "cognitive-panel" + (wide ? " cognitive-panel--wide" : ""));
+  panel.appendChild(el("h2", null, title));
+  return panel;
+}
+
+function cognitiveMeta(panel, rows) {
+  var list = el("dl", "cognitive-meta");
+  rows.forEach(function (row) {
+    if (row[1] === null || row[1] === undefined || row[1] === "") {
+      return;
+    }
+    var wrap = el("div", "cognitive-meta__row");
+    wrap.appendChild(el("dt", null, row[0]));
+    wrap.appendChild(el("dd", null, String(row[1])));
+    list.appendChild(wrap);
+  });
+  if (list.childNodes.length) { panel.appendChild(list); }
+}
+
+function cognitiveStageLine(stage) {
+  var line = el("p", "cognitive-status");
+  var mark = el("span", "cognitive-mark", stage.mark);
+  mark.setAttribute("aria-hidden", "true");
+  line.appendChild(mark);
+  line.appendChild(el("span", null,
+    stage.label + ": " + stage.stateLabel));
+  return line;
+}
+
+function cognitiveUnavailable(panel, section, dashboardState) {
+  var error = dashboardState.sectionErrors[section];
+  panel.appendChild(el("p", "cognitive-muted", error
+    ? "Indisponível nesta atualização: " + error.message
+    : "Sem dados declarados pela API para esta seção."));
+}
+
+function renderCognitiveDashboard() {
+  var region = document.getElementById("cognitive-dashboard-region");
+  if (!region || !state.cognitiveDashboardState) { return; }
+  var ds = state.cognitiveDashboardState;
+  var summary = ds.summary;
+  region.textContent = "";
+
+  var actions = el("div", "cognitive-dashboard__actions");
+  var refresh = el("button", "button",
+    ds.busy ? "Atualizando…" : "Atualizar agora");
+  refresh.type = "button";
+  refresh.disabled = !ds.canRefresh;
+  refresh.addEventListener("click", function () {
+    if (state.cognitiveDashboard) {
+      state.cognitiveDashboard.refresh();
+    }
+  });
+  actions.appendChild(refresh);
+  if (ds.polling.active) {
+    actions.appendChild(el("span", null,
+      "Atualização automática limitada ativa."));
+  }
+  if (ds.polling.exhausted) {
+    actions.appendChild(el("span", null,
+      "Atualização automática encerrada; use Atualizar agora."));
+  }
+  region.appendChild(actions);
+
+  if (ds.viewState === "idle") {
+    region.appendChild(el("p", null,
+      "Nenhuma execução selecionada. Faça uma consulta ou abra " +
+      "uma execução pelo histórico."));
+    var queryLink = el("a", "button button--ghost", "Ir para Consulta");
+    queryLink.href = "#/query";
+    region.appendChild(queryLink);
+    return;
+  }
+  if (ds.viewState === "loading" && !summary.execution) {
+    var loading = el("p", null, "Carregando dashboard cognitivo…");
+    loading.setAttribute("role", "status");
+    loading.setAttribute("aria-live", "polite");
+    loading.setAttribute("aria-busy", "true");
+    region.appendChild(loading);
+    return;
+  }
+  if ((ds.viewState === "error" || ds.viewState === "unavailable") &&
+      ds.error && !summary.execution) {
+    var alert = el("p", "alert alert--error", ds.error.message);
+    alert.setAttribute("role", "alert");
+    region.appendChild(alert);
+    if (ds.error.correlationId) {
+      region.appendChild(el("p", null,
+        "correlation_id: " + ds.error.correlationId));
+    }
+    return;
+  }
+  if (!summary.execution) { return; }
+  if (ds.viewState === "partial") {
+    var partial = el("p", "alert alert--warning",
+      "Dashboard parcial: algumas seções não puderam ser " +
+      "atualizadas (" + ds.partialSections.join(", ") +
+      "). Os demais dados são os declarados pela API.");
+    partial.setAttribute("role", "status");
+    region.appendChild(partial);
+  }
+
+  var grid = el("div", "cognitive-dashboard__grid");
+  region.appendChild(grid);
+  var execution = summary.execution;
+  var lib = window.LlmCognitiveDashboard;
+
+  var executionPanel = cognitivePanel("Resumo da execução", true);
+  var statusLine = el("p", "cognitive-status");
+  statusLine.setAttribute("role", "status");
+  statusLine.setAttribute("aria-live", "polite");
+  var statusMark = el("span", "cognitive-mark",
+    execution.status.mark);
+  statusMark.setAttribute("data-tone", execution.status.tone);
+  statusMark.setAttribute("aria-hidden", "true");
+  statusLine.appendChild(statusMark);
+  statusLine.appendChild(el("span", null,
+    "Execução #" + execution.executionId + " — " +
+    execution.status.label));
+  executionPanel.appendChild(statusLine);
+  cognitiveMeta(executionPanel, [
+    ["Criada em", lib.formatTimestamp(execution.createdAt)],
+    ["Iniciada em", lib.formatTimestamp(execution.startedAt)],
+    ["Finalizada em", lib.formatTimestamp(execution.finishedAt)],
+    ["Duração declarada", lib.formatDuration(execution.durationMs)],
+    ["correlation_id", execution.correlationId],
+    ["Código do erro", execution.errorCode],
+    ["Última atualização",
+     lib.formatTimestamp(ds.lastUpdatedAt)],
+  ]);
+  var lifecycle = el("ol", "cognitive-lifecycle");
+  lifecycle.setAttribute("aria-label", "Ciclo de vida da execução");
+  summary.lifecycle.forEach(function (step) {
+    var item = el("li", "cognitive-stage");
+    item.setAttribute("data-state", step.state);
+    item.textContent = step.label + " (" + step.state + ")";
+    lifecycle.appendChild(item);
+  });
+  executionPanel.appendChild(lifecycle);
+  grid.appendChild(executionPanel);
+
+  var pipelinePanel = cognitivePanel("Pipeline cognitivo", true);
+  if (summary.stages.length) {
+    if (summary.progress) {
+      var progressLabel = el("p", null, summary.progress.label);
+      progressLabel.id = "cognitive-progress-label";
+      pipelinePanel.appendChild(progressLabel);
+      var progress = document.createElement("progress");
+      progress.className = "cognitive-progress";
+      progress.max = summary.progress.total;
+      progress.value = summary.progress.completed;
+      progress.setAttribute("aria-labelledby",
+        "cognitive-progress-label");
+      pipelinePanel.appendChild(progress);
+    }
+    var pipeline = el("ol", "cognitive-pipeline");
+    pipeline.setAttribute("aria-label", "Etapas cognitivas");
+    summary.stages.forEach(function (stage) {
+      var item = el("li", "cognitive-stage");
+      item.setAttribute("data-state", stage.state);
+      var mark = el("span", "cognitive-mark", stage.mark);
+      mark.setAttribute("aria-hidden", "true");
+      item.appendChild(mark);
+      item.appendChild(el("span", null,
+        stage.label + " (" + stage.stateLabel + ")"));
+      pipeline.appendChild(item);
+    });
+    pipelinePanel.appendChild(pipeline);
+  } else {
+    cognitiveUnavailable(pipelinePanel, "cognitive", ds);
+  }
+  grid.appendChild(pipelinePanel);
+
+  var statePanel = cognitivePanel("Estado cognitivo");
+  if (summary.activeStage) {
+    statePanel.appendChild(el("p", null,
+      "Etapa ativa declarada: " + summary.activeStage.label));
+  } else {
+    statePanel.appendChild(el("p", "cognitive-muted",
+      "Nenhuma etapa ativa declarada."));
+  }
+  ["reasoning", "planning", "execution", "evaluation", "learning",
+   "evolution", "adaptation"].forEach(function (id) {
+    var stage = summary.stageById[id];
+    if (stage) { statePanel.appendChild(cognitiveStageLine(stage)); }
+  });
+  if (summary.trace && summary.trace.transitions.length) {
+    statePanel.appendChild(el("h3", null,
+      "Transições declaradas no trace"));
+    var transitions = el("ol", "cognitive-transitions");
+    summary.trace.transitions.forEach(function (transition) {
+      transitions.appendChild(el("li", null,
+        transition.stageLabel + ": " + transition.stateLabel +
+        (transition.timestamp
+          ? " — " + (lib.formatTimestamp(transition.timestamp) ||
+                     transition.timestamp)
+          : "")));
+    });
+    statePanel.appendChild(transitions);
+  }
+  grid.appendChild(statePanel);
+
+  var answerPanel = cognitivePanel("Resposta final");
+  if (summary.answer) {
+    answerPanel.appendChild(el("div", "cognitive-answer",
+      summary.answer));
+  } else if (execution.status.status === "completed") {
+    answerPanel.appendChild(el("p", "cognitive-muted",
+      "A API não declarou uma resposta final para esta execução."));
+  } else if (execution.status.terminal) {
+    answerPanel.appendChild(el("p", "cognitive-muted",
+      "Execução encerrada sem resposta final declarada."));
+  } else {
+    answerPanel.appendChild(el("p", "cognitive-muted",
+      "Resposta ainda não declarada pela API."));
+  }
+  grid.appendChild(answerPanel);
+
+  function countPanel(title, section, body) {
+    var panel = cognitivePanel(title);
+    if (body) { body(panel); }
+    else { cognitiveUnavailable(panel, section, ds); }
+    grid.appendChild(panel);
+    return panel;
+  }
+  countPanel("Trace cognitivo", "trace", summary.trace
+    ? function (panel) {
+        cognitiveMeta(panel, [
+          ["Eventos declarados", summary.trace.events],
+          ["Erros declarados", summary.trace.errors],
+          ["Métricas declaradas", summary.trace.metrics],
+        ]);
+      } : null);
+  countPanel("Memória", "memory", summary.memory
+    ? function (panel) {
+        panel.appendChild(el("p", "cognitive-count",
+          String(summary.memory.total)));
+        panel.appendChild(el("p", null,
+          "memórias declaradas para esta execução"));
+      } : null);
+  countPanel("Conhecimento", "knowledge", summary.knowledge
+    ? function (panel) {
+        panel.appendChild(el("p", "cognitive-count",
+          String(summary.knowledge.total)));
+        panel.appendChild(el("p", null,
+          "fontes declaradas para esta execução"));
+      } : null);
+  countPanel("Aprendizado", "learning", summary.learning
+    ? function (panel) {
+        cognitiveMeta(panel, [
+          ["Sinais declarados", summary.learning.signals],
+          ["Resultados declarados", summary.learning.outcomes],
+        ]);
+      } : null);
+  countPanel("Evolução e adaptação", "evolution", summary.evolution
+    ? function (panel) {
+        cognitiveMeta(panel, [
+          ["Decisões declaradas", summary.evolution.decisions],
+          ["Adaptações declaradas", summary.evolution.adaptations],
+          ["Adaptações aplicadas declaradas",
+           summary.evolution.appliedAdaptations],
+        ]);
+      } : null);
+
+  var performancePanel = cognitivePanel("Performance declarada");
+  cognitiveMeta(performancePanel, [
+    ["Duração da execução",
+     lib.formatDuration(summary.performance.durationMs)],
+  ]);
+  if (summary.performance.stageDurations.length) {
+    cognitiveMeta(performancePanel,
+      summary.performance.stageDurations.map(function (stage) {
+        return ["Duração — " + stage.label,
+                lib.formatDuration(stage.durationMs)];
+      }));
+  }
+  if (summary.performance.metrics.length) {
+    cognitiveMeta(performancePanel,
+      summary.performance.metrics.map(function (metric) {
+        return [metric.name,
+                String(metric.value) +
+                (metric.unit ? " " + metric.unit : "")];
+      }));
+  }
+  if (!summary.performance.stageDurations.length &&
+      !summary.performance.metrics.length &&
+      summary.performance.durationMs === null) {
+    performancePanel.appendChild(el("p", "cognitive-muted",
+      "Sem métricas de performance declaradas pela API."));
+  }
+  grid.appendChild(performancePanel);
+
+  var systemPanel = cognitivePanel("Status do sistema");
+  if (summary.systemStatus && summary.systemStatus.status) {
+    cognitiveMeta(systemPanel, [
+      ["Status declarado", summary.systemStatus.status],
+      ["Aplicação", summary.systemStatus.app],
+      ["Versão", summary.systemStatus.version],
+      ["Ambiente", summary.systemStatus.environment],
+    ]);
+  } else {
+    cognitiveUnavailable(systemPanel, "systemStatus", ds);
+  }
+  grid.appendChild(systemPanel);
+
+  var navPanel = cognitivePanel("Detalhes e navegação", true);
+  var nav = el("ul", "cognitive-navigation");
+  ds.navigation.forEach(function (link) {
+    var item = el("li", null);
+    var anchor = el("a", null, link.label);
+    anchor.href = link.href;
+    anchor.setAttribute("aria-label",
+      link.label + " da execução " + execution.executionId);
+    item.appendChild(anchor);
+    nav.appendChild(item);
+  });
+  navPanel.appendChild(nav);
+  grid.appendChild(navPanel);
+}
+
+function renderCognitiveDashboardPage(section, route) {
+  var region = el("div", "cognitive-dashboard");
+  region.id = "cognitive-dashboard-region";
+  section.appendChild(region);
+  if (!state.cognitiveDashboard) {
+    region.appendChild(el("p", null,
+      "Dashboard cognitivo indisponível nesta implantação."));
+    return;
+  }
+  var executionId = route.param || state.executionId;
+  if (!executionId) {
+    state.cognitiveDashboard.load(null);
+    renderCognitiveDashboard();
+    return;
+  }
+  state.executionId = executionId;
+  var current = state.cognitiveDashboard.getState();
+  if (current.executionId !== executionId ||
+      current.viewState === "idle") {
+    state.cognitiveDashboard.load(executionId);
+  } else if (current.summary.execution &&
+             current.summary.execution.status.nonTerminal &&
+             !current.busy) {
+    state.cognitiveDashboard.refresh();
+  }
+  renderCognitiveDashboard();
+}
+
 /* ---------- Rendering -------------------------------------------------- */
 
 /* Consumes only apiClient.getSystemStatus() (public GET /health in
@@ -2647,6 +3083,8 @@ function renderPage(route) {
       state.evolutionViewState.viewState,
     history: state.historyViewState &&
       state.historyViewState.viewState,
+    cognitive: state.cognitiveDashboardState &&
+      state.cognitiveDashboardState.viewState,
   };
   if (Object.prototype.hasOwnProperty.call(surfaceStates, route.name)) {
     var uiState = uiStateForView(surfaceStates[route.name] || "idle");
@@ -2676,6 +3114,9 @@ function renderPage(route) {
   }
   if (route.name === "history") {
     renderHistoryPage(section);
+  }
+  if (route.name === "cognitive") {
+    renderCognitiveDashboardPage(section, route);
   }
   if (route.name === "system-status") {
     renderSystemStatusPage(section);
@@ -2709,6 +3150,10 @@ function onRouteChange(focusMain) {
     state.systemStatusView.stop();
   }
   var route = resolveRoute(window.location.hash);
+  if (state.route === "cognitive" && route.name !== "cognitive" &&
+      state.cognitiveDashboard) {
+    state.cognitiveDashboard.stop();
+  }
   if (state.route === "execution" && route.name !== "execution" &&
       state.executionDashboard) {
     /* Polling never continues after leaving the dashboard. */
@@ -2814,6 +3259,10 @@ function applyConfig(config) {
   state.systemStatusView = createSystemStatusController(config);
   state.systemStatusViewState = state.systemStatusView
     ? state.systemStatusView.getState() : null;
+  state.cognitiveDashboard =
+    createCognitiveDashboardController(config);
+  state.cognitiveDashboardState = state.cognitiveDashboard
+    ? state.cognitiveDashboard.getState() : null;
   var name = document.getElementById("app-name");
   if (name) { name.textContent = config.appName; }
   var badge = document.getElementById("environment-badge");
@@ -2902,5 +3351,7 @@ if (typeof module !== "undefined" && module.exports) {
     renderUiState: renderUiState,
     uiStateForView: uiStateForView,
     createTelemetryController: createTelemetryController,
+    createCognitiveDashboardController:
+      createCognitiveDashboardController,
   };
 }
