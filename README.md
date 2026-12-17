@@ -6,7 +6,7 @@
 planilhas e documentos, pergunta em linguagem natural — sem SQL e sem código —
 e recebe respostas fundamentadas nos seus próprios dados, com fontes.
 
-> Repositório: `llm-data-intelligence-system` · Autor: [Vagner Ferreira](https://github.com/Vagnerkrg) · Site: [vagner.is-a.dev](https://vagner.is-a.dev)
+> Repositório: `llm-data-intelligence-system` · Autor: [Vagner Ferreira](https://github.com/Vagnerkrg) · Site do produto: [pergunta-ai.pages.dev](https://pergunta-ai.pages.dev) · Portfólio: [vagner.is-a.dev](https://vagner.is-a.dev)
 
 ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
