@@ -3,7 +3,7 @@
  * + Cognitive Trace Visualization (#107)
  * + Memory & Knowledge Views (#108)
  * + Learning & Evolution Views (#109)
- * + Execution History (#110).
+ * + Execution History (#110) + Error & Loading States (#111).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -55,6 +55,11 @@ var DEFAULT_CONFIG = {
   historySummaryMaxLength: 280,
   historySupportsDateFilter: false,
   historySupportsQuerySearch: false,
+  // Error & Loading States (#111): bounded manual retry only; the
+  // API Client keeps its own bounded transport retries (#103).
+  uiRetryMaxAttempts: 3,
+  uiRetryBaseDelayMs: 1000,
+  uiRetryMaxDelayMs: 15000,
 };
 
 function validateConfig(raw) {
@@ -161,6 +166,18 @@ function validateConfig(raw) {
       raw.historySupportsDateFilter === true,
     historySupportsQuerySearch:
       raw.historySupportsQuerySearch === true,
+    uiRetryMaxAttempts:
+      Number.isInteger(raw.uiRetryMaxAttempts) &&
+      raw.uiRetryMaxAttempts >= 1 && raw.uiRetryMaxAttempts <= 5
+        ? raw.uiRetryMaxAttempts : DEFAULT_CONFIG.uiRetryMaxAttempts,
+    uiRetryBaseDelayMs:
+      Number.isInteger(raw.uiRetryBaseDelayMs) &&
+      raw.uiRetryBaseDelayMs >= 0 && raw.uiRetryBaseDelayMs <= 30000
+        ? raw.uiRetryBaseDelayMs : DEFAULT_CONFIG.uiRetryBaseDelayMs,
+    uiRetryMaxDelayMs:
+      Number.isInteger(raw.uiRetryMaxDelayMs) &&
+      raw.uiRetryMaxDelayMs >= 0 && raw.uiRetryMaxDelayMs <= 60000
+        ? raw.uiRetryMaxDelayMs : DEFAULT_CONFIG.uiRetryMaxDelayMs,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -315,6 +332,8 @@ var state = {
   evolutionViewState: null,
   historyView: null,
   historyViewState: null,
+  uiStates: null,
+  uiStateSnapshot: null,
 };
 
 function setLoading(isLoading) {
@@ -349,6 +368,66 @@ function setNavOpen(open) {
   var toggle = document.getElementById("nav-toggle");
   if (nav) { nav.setAttribute("data-open", String(state.navOpen)); }
   if (toggle) { toggle.setAttribute("aria-expanded", String(state.navOpen)); }
+}
+
+/* ---------- Error & Loading States (#111) ----------------------------- */
+/* One explicit state model for every async region. The shell owns a
+   global region, maps API-client errors through the layer's fixed
+   safe copy (never the raw backend message) and installs its global
+   error boundary. Views keep rendering their declared states; their
+   state names map onto this model via mapViewState. */
+
+function createUiStatesLayer(config) {
+  if (typeof window === "undefined" || !window.LlmStates) {
+    return null;
+  }
+  var region = window.LlmStates.createRegion({
+    retry: {
+      maxAttempts: config.uiRetryMaxAttempts,
+      baseDelayMs: config.uiRetryBaseDelayMs,
+      maxDelayMs: config.uiRetryMaxDelayMs,
+    },
+  });
+  region.subscribe(function (snapshot) {
+    state.uiStateSnapshot = snapshot;
+  });
+  return region;
+}
+
+function mapUiError(error) {
+  if (typeof window !== "undefined" && window.LlmStates) {
+    return window.LlmStates.mapError(error);
+  }
+  return null;
+}
+
+function noteUiError(error) {
+  var descriptor = mapUiError(error);
+  if (state.uiStates && descriptor) {
+    try {
+      if (state.uiStates.getState().state !== "loading") {
+        state.uiStates.startLoading();
+      }
+      state.uiStates.fail(error);
+    } catch (ignored) {
+      /* Invalid transition: keep the last explicit state. */
+    }
+  }
+  return descriptor;
+}
+
+function renderUiState(snapshot, options) {
+  if (typeof window === "undefined" || !window.LlmStates) {
+    return null;
+  }
+  return window.LlmStates.renderState(snapshot, options);
+}
+
+function uiStateForView(viewState) {
+  if (typeof window !== "undefined" && window.LlmStates) {
+    return window.LlmStates.mapViewState(viewState);
+  }
+  return "error";
 }
 
 /* ---------- API Client integration (#103) ------------------------------ */
@@ -396,7 +475,10 @@ function createShellApiClient(config) {
         setLoading(event.loading);
       },
       onError: function (error) {
-        showAlert("error", error.message);
+        var descriptor = noteUiError(error);
+        showAlert("error", descriptor
+          ? descriptor.title + ": " + descriptor.message
+          : "Algo deu errado. Tente novamente.");
         setGlobalStatus("error", "Erro ao comunicar com a API");
         if (state.auth) {
           var outcome = state.auth.handleApiError(error);
@@ -2254,6 +2336,27 @@ function renderPage(route) {
     document.title = page.title + " — " + state.config.appName;
   }
   section.setAttribute("aria-labelledby", "page-title");
+  var surfaceStates = {
+    query: state.queryState && state.queryState.status,
+    execution: state.executionDashboardState &&
+      state.executionDashboardState.viewState,
+    trace: state.traceViewState && state.traceViewState.viewState,
+    memory: state.memoryViewState && state.memoryViewState.viewState,
+    knowledge: state.knowledgeViewState &&
+      state.knowledgeViewState.viewState,
+    learning: state.learningViewState &&
+      state.learningViewState.viewState,
+    evolution: state.evolutionViewState &&
+      state.evolutionViewState.viewState,
+    history: state.historyViewState &&
+      state.historyViewState.viewState,
+  };
+  if (Object.prototype.hasOwnProperty.call(surfaceStates, route.name)) {
+    var uiState = uiStateForView(surfaceStates[route.name] || "idle");
+    section.setAttribute("data-ui-state", uiState);
+    section.setAttribute("aria-busy",
+      String(uiState === "loading" || uiState === "retry"));
+  }
   section.appendChild(heading);
   section.appendChild(paragraph);
   if (route.name === "login") {
@@ -2338,6 +2441,17 @@ function onRouteChange(focusMain) {
 /* ---------- Error boundary --------------------------------------------- */
 
 function installErrorBoundary() {
+  if (window.LlmStates &&
+      window.LlmStates.installGlobalErrorBoundary(
+        function (descriptor) {
+          noteUiError({ kind: descriptor.category });
+          showAlert("error",
+            descriptor.title + ". " + descriptor.message);
+          setGlobalStatus("error", "Erro na interface");
+          setLoading(false);
+        })) {
+    return;
+  }
   window.addEventListener("error", function () {
     // Safe message only: no stack, no internal detail, no user data.
     showAlert("error",
@@ -2358,6 +2472,9 @@ function installErrorBoundary() {
 function applyConfig(config) {
   state.config = config;
   state.auth = createAuthManager(config);
+  state.uiStates = createUiStatesLayer(config);
+  state.uiStateSnapshot = state.uiStates
+    ? state.uiStates.getState() : null;
   state.apiClient = createShellApiClient(config);
   state.query = createQueryController(config);
   state.queryState = state.query ? state.query.getState() : null;
@@ -2465,5 +2582,9 @@ if (typeof module !== "undefined" && module.exports) {
     createRetrievalController: createRetrievalController,
     createCognitiveController: createCognitiveController,
     createHistoryController: createHistoryController,
+    createUiStatesLayer: createUiStatesLayer,
+    mapUiError: mapUiError,
+    renderUiState: renderUiState,
+    uiStateForView: uiStateForView,
   };
 }

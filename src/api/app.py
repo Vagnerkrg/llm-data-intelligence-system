@@ -107,6 +107,7 @@ from src.api.routes_ui_learning_evolution import (
     router as ui_learning_evolution_router,
 )
 from src.api.routes_ui_history import router as ui_history_router
+from src.api.routes_ui_states import router as ui_states_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -513,4 +514,11 @@ app.include_router(
 # proves the page works against a deployed backend.
 app.include_router(
     ui_history_router,
+)
+
+# UI Error & Loading States (#111): frontend state layer plus
+# declared coverage gate. Backend remains source of truth; ready
+# never proves every live view renders every state accessibly.
+app.include_router(
+    ui_states_router,
 )

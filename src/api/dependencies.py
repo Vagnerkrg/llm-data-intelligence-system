@@ -712,3 +712,16 @@ def get_ui_history_platform() -> "UiHistoryPlatform":
     from src.ui_history.platform import UiHistoryPlatform
 
     return UiHistoryPlatform(UiHistoryConfig.from_env())
+
+
+def get_ui_states_platform() -> "UiStatesPlatform":
+    """UI Error & Loading States gate platform (#111).
+
+    Declared-evidence gate only; it never reads or mutates real
+    execution or view data. The backend remains authoritative for
+    status, authorization and error semantics.
+    """
+    from src.ui_states.config import UiStatesConfig
+    from src.ui_states.platform import UiStatesPlatform
+
+    return UiStatesPlatform(UiStatesConfig.from_env())

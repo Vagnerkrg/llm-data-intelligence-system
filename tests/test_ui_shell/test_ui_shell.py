@@ -92,7 +92,8 @@ class ComponentTests(unittest.TestCase):
                           "retrievalContentMaxLength", "historyPageSize",
                           "historySummaryMaxLength",
                           "historySupportsDateFilter",
-                          "historySupportsQuerySearch"})
+                          "historySupportsQuerySearch", "uiRetryMaxAttempts",
+                          "uiRetryBaseDelayMs", "uiRetryMaxDelayMs"})
         self.assertTrue(config["apiBaseUrl"].startswith("/"))
 
 
