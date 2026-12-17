@@ -1,5 +1,5 @@
 /* Application Shell (#102) + Authentication & Authorization UI (#104)
- * + Query Interface (#105).
+ * + Query Interface (#105) + Execution Dashboard (#106).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -27,6 +27,10 @@ var DEFAULT_CONFIG = {
   // authoritative for the real query limit.
   queryMaxLength: 4000,
   queryRecentLimit: 5,
+  // Execution Dashboard (#106): bounded polling only while the
+  // backend declares a non-terminal execution status.
+  executionPollIntervalMs: 3000,
+  executionPollMaxAttempts: 40,
 };
 
 function validateConfig(raw) {
@@ -59,6 +63,18 @@ function validateConfig(raw) {
     queryRecentLimit: Number.isInteger(raw.queryRecentLimit) &&
       raw.queryRecentLimit >= 0 && raw.queryRecentLimit <= 20
       ? raw.queryRecentLimit : DEFAULT_CONFIG.queryRecentLimit,
+    executionPollIntervalMs:
+      Number.isInteger(raw.executionPollIntervalMs) &&
+      raw.executionPollIntervalMs >= 1000 &&
+      raw.executionPollIntervalMs <= 60000
+        ? raw.executionPollIntervalMs
+        : DEFAULT_CONFIG.executionPollIntervalMs,
+    executionPollMaxAttempts:
+      Number.isInteger(raw.executionPollMaxAttempts) &&
+      raw.executionPollMaxAttempts >= 0 &&
+      raw.executionPollMaxAttempts <= 300
+        ? raw.executionPollMaxAttempts
+        : DEFAULT_CONFIG.executionPollMaxAttempts,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -102,8 +118,43 @@ var ROUTES = {
   "execution": {
     title: "Execução",
     heading: "Execução",
-    body: "Acompanhe o andamento de uma execução e os estágios do " +
-      "pipeline cognitivo. Placeholder do Application Shell.",
+    body: "Acompanhe o estado, o pipeline cognitivo e o resultado " +
+      "declarados pela API para esta execução.",
+  },
+  "trace": {
+    title: "Trace cognitivo",
+    heading: "Trace cognitivo",
+    body: "Detalhes do trace desta execução serão apresentados " +
+      "nesta área quando a visualização correspondente estiver " +
+      "disponível. Nenhum dado é inventado pela interface.",
+  },
+  "memory": {
+    title: "Memória",
+    heading: "Memória",
+    body: "Registros de memória desta execução serão apresentados " +
+      "nesta área quando a visualização correspondente estiver " +
+      "disponível. Nenhum dado é inventado pela interface.",
+  },
+  "knowledge": {
+    title: "Conhecimento",
+    heading: "Conhecimento",
+    body: "Registros de conhecimento desta execução serão " +
+      "apresentados nesta área quando a visualização " +
+      "correspondente estiver disponível.",
+  },
+  "learning": {
+    title: "Aprendizado",
+    heading: "Aprendizado",
+    body: "Sinais de aprendizado desta execução serão apresentados " +
+      "nesta área quando a visualização correspondente estiver " +
+      "disponível.",
+  },
+  "evolution": {
+    title: "Evolução",
+    heading: "Evolução",
+    body: "Decisões de evolução desta execução serão apresentadas " +
+      "nesta área quando a visualização correspondente estiver " +
+      "disponível.",
   },
   "history": {
     title: "Histórico",
@@ -165,6 +216,8 @@ var state = {
   query: null,
   queryState: null,
   executionId: null,
+  executionDashboard: null,
+  executionDashboardState: null,
 };
 
 function setLoading(isLoading) {
@@ -555,6 +608,369 @@ function renderQueryPage(section) {
   renderQueryFeedback();
 }
 
+/* ---------- Execution Dashboard (#106) -------------------------------- */
+/* Consumes GET execution + cognitive-state through the API Client
+   (#103), reflects read authorization from #104 and receives the
+   execution_id captured by the Query Interface (#105). Rendering
+   uses textContent only; backend detail/secrets are never shown. */
+
+function createExecutionDashboardController(config) {
+  if (typeof window === "undefined" || !window.LlmExecution) {
+    return null;
+  }
+  return window.LlmExecution.createExecutionController({
+    config: {
+      executionPollIntervalMs: config.executionPollIntervalMs,
+      executionPollMaxAttempts: config.executionPollMaxAttempts,
+    },
+    apiClient: state.apiClient,
+    auth: state.auth,
+    onChange: function (dashboardState) {
+      state.executionDashboardState = dashboardState;
+      if (dashboardState.executionId) {
+        state.executionId = dashboardState.executionId;
+      }
+      if (state.route === "execution") {
+        renderExecutionDashboard();
+      }
+    },
+  });
+}
+
+function executionPanel(title, wide) {
+  var panel = el("section",
+    "execution-panel" + (wide ? " execution-panel--wide" : ""));
+  panel.appendChild(el("h3", null, title));
+  return panel;
+}
+
+function appendMetadataRows(list, entries) {
+  entries.forEach(function (entry) {
+    var row = el("div", "execution-metadata__row");
+    row.appendChild(el("dt", null, entry.key));
+    row.appendChild(el("dd", null, entry.value));
+    list.appendChild(row);
+  });
+}
+
+function timestampRow(label, value) {
+  var formatted = window.LlmExecution
+    ? window.LlmExecution.formatTimestamp(value) : null;
+  return {
+    label: label,
+    value: formatted || "não informado",
+    dateTime: formatted ? value : null,
+  };
+}
+
+function renderExecutionDashboard() {
+  var region = document.getElementById("execution-dashboard");
+  if (!region) { return; }
+  var ds = state.executionDashboardState;
+  region.textContent = "";
+  if (!ds || ds.viewState === "idle") {
+    var empty = el("p", "execution-empty",
+      "Nenhuma execução selecionada. Envie uma consulta para começar.");
+    region.appendChild(empty);
+    var queryLink = el("a", "button", "Ir para Consulta");
+    queryLink.href = "#/query";
+    region.appendChild(queryLink);
+    return;
+  }
+
+  var header = el("div", "execution-header");
+  var headerText = el("div");
+  headerText.appendChild(el("h2", null, "Dashboard da execução"));
+  if (ds.executionId) {
+    headerText.appendChild(el("p", "execution-id",
+      "#" + ds.executionId));
+  }
+  header.appendChild(headerText);
+  var actions = el("div", "execution-actions");
+  var refresh = el("button", "button button--ghost",
+    ds.busy ? "Atualizando…" : "Atualizar");
+  refresh.type = "button";
+  refresh.disabled = !ds.canRefresh;
+  refresh.setAttribute("aria-label",
+    "Atualizar estado da execução manualmente");
+  refresh.addEventListener("click", function () {
+    if (state.executionDashboard) {
+      state.executionDashboard.refresh();
+    }
+  });
+  actions.appendChild(refresh);
+  if (ds.canCancel) {
+    var cancel = el("button", "button button--ghost",
+      ds.cancelling ? "Cancelando…" : "Cancelar execução");
+    cancel.type = "button";
+    cancel.disabled = ds.cancelling;
+    cancel.addEventListener("click", function () {
+      if (state.executionDashboard) {
+        state.executionDashboard.cancel();
+      }
+    });
+    actions.appendChild(cancel);
+  }
+  header.appendChild(actions);
+  region.appendChild(header);
+
+  if (ds.viewState === "loading") {
+    var loading = el("div", "execution-skeleton",
+      "Carregando execução…");
+    loading.setAttribute("role", "status");
+    loading.setAttribute("aria-live", "polite");
+    loading.setAttribute("aria-busy", "true");
+    region.appendChild(loading);
+    return;
+  }
+
+  if (ds.error && !ds.execution) {
+    var errorBox = el("div", "alert alert--error");
+    errorBox.setAttribute("role", "alert");
+    errorBox.appendChild(el("p", null, ds.error.message));
+    if (ds.error.correlationId) {
+      errorBox.appendChild(el("p", "execution-muted",
+        "Código de correlação: " + ds.error.correlationId));
+    }
+    region.appendChild(errorBox);
+    return;
+  }
+
+  if (ds.viewState === "partial") {
+    var partial = el("div", "alert alert--warning");
+    partial.setAttribute("role", "status");
+    partial.appendChild(el("p", null,
+      "Dados parciais: o estado principal da execução foi " +
+      "carregado, mas parte das informações está indisponível."));
+    if (ds.cognitiveError) {
+      partial.appendChild(el("p", null, ds.cognitiveError.message));
+    }
+    if (ds.error) {
+      partial.appendChild(el("p", null, ds.error.message));
+    }
+    if (ds.consistencyWarning) {
+      partial.appendChild(el("p", null, ds.consistencyWarning));
+    }
+    region.appendChild(partial);
+  }
+
+  var execution = ds.execution;
+  if (!execution) { return; }
+  var grid = el("div", "execution-grid");
+
+  var summary = executionPanel("Resumo");
+  var status = el("p", "execution-status");
+  status.setAttribute("data-tone", ds.status.tone);
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  status.appendChild(el("span", null, ds.status.mark));
+  status.appendChild(el("span", null, ds.status.label));
+  summary.appendChild(status);
+  var summaryList = el("dl", "execution-metadata");
+  var duration = window.LlmExecution.formatDuration(
+    execution.durationMs);
+  appendMetadataRows(summaryList, [
+    { key: "execution_id", value: execution.executionId },
+    { key: "Status declarado", value: execution.status },
+    { key: "Duração", value: duration || "não informada" },
+    { key: "Última atualização da tela",
+      value: window.LlmExecution.formatTimestamp(ds.lastUpdatedAt) ||
+        "não informada" },
+  ]);
+  summary.appendChild(summaryList);
+  if (ds.polling.active) {
+    summary.appendChild(el("p", "execution-muted",
+      "Atualização automática ativa enquanto a execução não termina."));
+  } else if (ds.polling.exhausted) {
+    summary.appendChild(el("p", "execution-muted",
+      "Limite de atualizações automáticas atingido. " +
+      "Use Atualizar para consultar novamente."));
+  }
+  grid.appendChild(summary);
+
+  var lifecycle = executionPanel("Ciclo de vida");
+  var lifecycleList = el("ol", "execution-lifecycle");
+  lifecycleList.setAttribute("aria-label", "Ciclo de vida da execução");
+  var lifecycleWords = {
+    done: "concluído", active: "em andamento", pending: "aguardando",
+    failed: "encerrado com falha", unknown: "estado desconhecido",
+  };
+  var lifecycleMarks = {
+    done: "✓", active: "●", pending: "○", failed: "✕", unknown: "?",
+  };
+  ds.lifecycle.forEach(function (step) {
+    var item = el("li", "execution-lifecycle__step");
+    item.setAttribute("data-state", step.state);
+    item.appendChild(el("span", null, lifecycleMarks[step.state]));
+    item.appendChild(el("span", null,
+      step.label + " (" + lifecycleWords[step.state] + ")"));
+    lifecycleList.appendChild(item);
+  });
+  lifecycle.appendChild(lifecycleList);
+  grid.appendChild(lifecycle);
+
+  var pipeline = executionPanel("Pipeline cognitivo", true);
+  if (ds.progress) {
+    var progressBox = el("div", "execution-progress");
+    var progressLabel = el("p", null, ds.progress.label);
+    progressLabel.id = "execution-progress-label";
+    var progress = document.createElement("progress");
+    progress.max = ds.progress.total;
+    progress.value = ds.progress.completed;
+    progress.setAttribute("aria-labelledby",
+      "execution-progress-label");
+    progress.setAttribute("aria-valuetext", ds.progress.label);
+    progressBox.appendChild(progressLabel);
+    progressBox.appendChild(progress);
+    pipeline.appendChild(progressBox);
+  } else {
+    pipeline.appendChild(el("p", "execution-muted",
+      "Progresso cognitivo não informado pela API."));
+  }
+  if (ds.stages.length) {
+    var stageList = el("ol", "execution-stages");
+    stageList.setAttribute("aria-label", "Estágios cognitivos");
+    ds.stages.forEach(function (stage) {
+      var item = el("li", "execution-stage");
+      item.setAttribute("data-state", stage.state);
+      item.appendChild(el("span", null, stage.mark));
+      item.appendChild(el("span", null,
+        stage.label + " (" + stage.stateLabel + ")"));
+      var stageDuration = window.LlmExecution.formatDuration(
+        stage.durationMs);
+      if (stageDuration) {
+        item.appendChild(el("span", "execution-stage__meta",
+          stageDuration));
+      }
+      stageList.appendChild(item);
+    });
+    pipeline.appendChild(stageList);
+  }
+  grid.appendChild(pipeline);
+
+  var answer = executionPanel("Resposta", true);
+  if (ds.answer) {
+    answer.appendChild(el("div", "execution-answer", ds.answer));
+  } else if (execution.status === "completed") {
+    answer.appendChild(el("p", "execution-empty",
+      "A execução foi concluída, mas a API não retornou uma " +
+      "resposta textual."));
+  } else if (execution.status === "failed" ||
+             execution.status === "cancelled" ||
+             execution.status === "timeout") {
+    answer.appendChild(el("p", "execution-empty",
+      "Nenhuma resposta final foi retornada para esta execução."));
+    if (execution.error && execution.error.code) {
+      answer.appendChild(el("p", "execution-muted",
+        "Código do erro: " + execution.error.code));
+    }
+  } else {
+    answer.appendChild(el("p", "execution-empty",
+      "A resposta aparecerá aqui quando a API a retornar."));
+  }
+  grid.appendChild(answer);
+
+  var metadata = executionPanel("Metadados e horários", true);
+  var metadataList = el("dl", "execution-metadata");
+  [
+    timestampRow("Criada em", execution.createdAt),
+    timestampRow("Iniciada em", execution.startedAt),
+    timestampRow("Finalizada em", execution.finishedAt),
+  ].forEach(function (row) {
+    var wrapper = el("div", "execution-metadata__row");
+    wrapper.appendChild(el("dt", null, row.label));
+    var dd = document.createElement("dd");
+    if (row.dateTime) {
+      var time = document.createElement("time");
+      time.dateTime = row.dateTime;
+      time.textContent = row.value;
+      dd.appendChild(time);
+    } else {
+      dd.textContent = row.value;
+    }
+    wrapper.appendChild(dd);
+    metadataList.appendChild(wrapper);
+  });
+  appendMetadataRows(metadataList, [
+    { key: "correlation_id",
+      value: execution.correlationId || "não informado" },
+  ]);
+  appendMetadataRows(metadataList, ds.metadataEntries);
+  appendMetadataRows(metadataList, ds.resultMetadataEntries.map(
+    function (entry) {
+      return { key: "result." + entry.key, value: entry.value };
+    }));
+  metadata.appendChild(metadataList);
+  grid.appendChild(metadata);
+
+  var navigation = executionPanel("Detalhes da execução", true);
+  var navList = el("ul", "execution-navigation");
+  ds.navigation.forEach(function (link) {
+    var item = document.createElement("li");
+    var anchor = el("a", null, link.label);
+    anchor.href = link.href;
+    anchor.setAttribute("aria-label",
+      link.label + " da execução " + execution.executionId);
+    item.appendChild(anchor);
+    navList.appendChild(item);
+  });
+  navigation.appendChild(navList);
+  grid.appendChild(navigation);
+
+  region.appendChild(grid);
+}
+
+function renderExecutionPage(section, route) {
+  var dashboard = el("div", "execution-dashboard");
+  dashboard.id = "execution-dashboard";
+  dashboard.setAttribute("aria-live", "off");
+  section.appendChild(dashboard);
+  var executionId = route.param || state.executionId;
+  if (!state.executionDashboard) {
+    dashboard.appendChild(el("p", "execution-empty",
+      "Dashboard de execução indisponível nesta implantação."));
+    return;
+  }
+  if (!executionId) {
+    state.executionDashboard.load(null);
+    renderExecutionDashboard();
+    return;
+  }
+  state.executionId = executionId;
+  var current = state.executionDashboard.getState();
+  if (current.executionId !== executionId ||
+      current.viewState === "idle") {
+    state.executionDashboard.load(executionId);
+    renderExecutionDashboard();
+  } else {
+    renderExecutionDashboard();
+    /* Returning to a non-terminal execution resumes bounded polling
+       through a fresh backend read; terminal data is not refetched
+       automatically. */
+    if (current.status && current.status.nonTerminal &&
+        !current.busy) {
+      state.executionDashboard.refresh();
+      renderExecutionDashboard();
+    }
+  }
+}
+
+function renderExecutionDetailPlaceholder(section, route) {
+  var executionId = route.param || state.executionId;
+  if (executionId) {
+    state.executionId = executionId;
+    section.appendChild(el("p", "execution-id",
+      "Execução: #" + executionId));
+    var back = el("a", "button button--ghost",
+      "Voltar ao dashboard da execução");
+    back.href = "#/execution/" + encodeURIComponent(executionId);
+    section.appendChild(back);
+  } else {
+    section.appendChild(el("p", "execution-empty",
+      "Nenhuma execução selecionada."));
+  }
+}
+
 /* ---------- Rendering -------------------------------------------------- */
 
 function renderLoginForm() {
@@ -657,23 +1073,11 @@ function renderPage(route) {
     renderQueryPage(section);
   }
   if (route.name === "execution") {
-    var executionId = route.param || state.executionId;
-    if (executionId) {
-      state.executionId = executionId;
-      var idLine = document.createElement("p");
-      idLine.textContent = "Execução: " + executionId;
-      section.appendChild(idLine);
-      if (window.LlmQuery) {
-        section.appendChild(renderPipeline(
-          state.queryState && state.queryState.executionStatus));
-      }
-    } else {
-      var empty = document.createElement("p");
-      empty.className = "query-empty";
-      empty.textContent = "Nenhuma execução selecionada. " +
-        "Envie uma consulta para começar.";
-      section.appendChild(empty);
-    }
+    renderExecutionPage(section, route);
+  }
+  if (["trace", "memory", "knowledge", "learning", "evolution"]
+      .indexOf(route.name) >= 0) {
+    renderExecutionDetailPlaceholder(section, route);
   }
   if (route.name === "unauthorized" || route.name === "forbidden") {
     var action = document.createElement("a");
@@ -700,6 +1104,11 @@ function renderPage(route) {
 
 function onRouteChange(focusMain) {
   var route = resolveRoute(window.location.hash);
+  if (state.route === "execution" && route.name !== "execution" &&
+      state.executionDashboard) {
+    /* Polling never continues after leaving the dashboard. */
+    state.executionDashboard.stop();
+  }
   if (state.auth && route.name !== "not-found") {
     var guard = state.auth.guardRoute(route.name);
     if (!guard.allowed) {
@@ -750,6 +1159,10 @@ function applyConfig(config) {
   state.apiClient = createShellApiClient(config);
   state.query = createQueryController(config);
   state.queryState = state.query ? state.query.getState() : null;
+  state.executionDashboard =
+    createExecutionDashboardController(config);
+  state.executionDashboardState = state.executionDashboard
+    ? state.executionDashboard.getState() : null;
   var name = document.getElementById("app-name");
   if (name) { name.textContent = config.appName; }
   var badge = document.getElementById("environment-badge");
@@ -826,5 +1239,7 @@ if (typeof module !== "undefined" && module.exports) {
     createShellApiClient: createShellApiClient,
     createAuthManager: createAuthManager,
     createQueryController: createQueryController,
+    createExecutionDashboardController:
+      createExecutionDashboardController,
   };
 }
