@@ -111,6 +111,7 @@ from src.api.routes_ui_states import router as ui_states_router
 from src.api.routes_ui_integration import (
     router as ui_integration_router,
 )
+from src.api.routes_ui_docs import router as ui_docs_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -531,4 +532,11 @@ app.include_router(
 # browser, screen reader or responsive device was exercised.
 app.include_router(
     ui_integration_router,
+)
+
+# UI Architecture & UX Documentation (#113): consolidated docs plus
+# declared coverage gate. Ready never proves the UI behaves as
+# documented in a real browser against a live backend.
+app.include_router(
+    ui_docs_router,
 )
