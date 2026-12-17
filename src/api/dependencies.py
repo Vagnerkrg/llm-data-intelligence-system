@@ -794,3 +794,16 @@ def get_ui_cognitive_dashboard_platform() -> "UiCognitiveDashboardPlatform":
 
     return UiCognitiveDashboardPlatform(
         UiCognitiveDashboardConfig.from_env())
+
+
+def get_ui_e2e_flow_platform() -> "UiE2eFlowPlatform":
+    """End-to-End Cognitive User Flow gate platform (#117).
+
+    Declared-evidence gate only; it never reads the repository.
+    Ready never proves the flow live in a real browser against a
+    deployed backend.
+    """
+    from src.ui_e2e_flow.config import UiE2eFlowConfig
+    from src.ui_e2e_flow.platform import UiE2eFlowPlatform
+
+    return UiE2eFlowPlatform(UiE2eFlowConfig.from_env())
