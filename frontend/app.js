@@ -3,7 +3,8 @@
  * + Cognitive Trace Visualization (#107)
  * + Memory & Knowledge Views (#108)
  * + Learning & Evolution Views (#109)
- * + Execution History (#110) + Error & Loading States (#111).
+ * + Execution History (#110) + Error & Loading States (#111)
+ * + Observability & System Status Dashboard (#114).
  *
  * Vanilla, dependency-free shell over the architecture from issue #101.
  * Works offline on-premise and as a static SaaS frontend. The shell only
@@ -60,6 +61,12 @@ var DEFAULT_CONFIG = {
   uiRetryMaxAttempts: 3,
   uiRetryBaseDelayMs: 1000,
   uiRetryMaxDelayMs: 15000,
+  // System Status (#114): bounded automatic refresh (min 10s).
+  systemStatusAutoRefresh: true,
+  systemStatusRefreshIntervalMs: 30000,
+  systemStatusRefreshMaxAttempts: 20,
+  systemStatusDetailMaxLength: 500,
+  systemStatusMaxComponents: 50,
 };
 
 function validateConfig(raw) {
@@ -178,6 +185,31 @@ function validateConfig(raw) {
       Number.isInteger(raw.uiRetryMaxDelayMs) &&
       raw.uiRetryMaxDelayMs >= 0 && raw.uiRetryMaxDelayMs <= 60000
         ? raw.uiRetryMaxDelayMs : DEFAULT_CONFIG.uiRetryMaxDelayMs,
+    systemStatusAutoRefresh: raw.systemStatusAutoRefresh !== false,
+    systemStatusRefreshIntervalMs:
+      Number.isInteger(raw.systemStatusRefreshIntervalMs) &&
+      raw.systemStatusRefreshIntervalMs >= 10000 &&
+      raw.systemStatusRefreshIntervalMs <= 300000
+        ? raw.systemStatusRefreshIntervalMs
+        : DEFAULT_CONFIG.systemStatusRefreshIntervalMs,
+    systemStatusRefreshMaxAttempts:
+      Number.isInteger(raw.systemStatusRefreshMaxAttempts) &&
+      raw.systemStatusRefreshMaxAttempts >= 0 &&
+      raw.systemStatusRefreshMaxAttempts <= 120
+        ? raw.systemStatusRefreshMaxAttempts
+        : DEFAULT_CONFIG.systemStatusRefreshMaxAttempts,
+    systemStatusDetailMaxLength:
+      Number.isInteger(raw.systemStatusDetailMaxLength) &&
+      raw.systemStatusDetailMaxLength >= 80 &&
+      raw.systemStatusDetailMaxLength <= 2000
+        ? raw.systemStatusDetailMaxLength
+        : DEFAULT_CONFIG.systemStatusDetailMaxLength,
+    systemStatusMaxComponents:
+      Number.isInteger(raw.systemStatusMaxComponents) &&
+      raw.systemStatusMaxComponents >= 1 &&
+      raw.systemStatusMaxComponents <= 100
+        ? raw.systemStatusMaxComponents
+        : DEFAULT_CONFIG.systemStatusMaxComponents,
   };
   if (typeof raw.apiBaseUrl === "string" && raw.apiBaseUrl.trim()) {
     var url = raw.apiBaseUrl.trim();
@@ -332,6 +364,8 @@ var state = {
   evolutionViewState: null,
   historyView: null,
   historyViewState: null,
+  systemStatusView: null,
+  systemStatusViewState: null,
   uiStates: null,
   uiStateSnapshot: null,
 };
@@ -2245,6 +2279,198 @@ function renderHistoryPage(section) {
 
 /* ---------- Rendering -------------------------------------------------- */
 
+/* Consumes only apiClient.getSystemStatus() (public GET /health in
+   the #103 contract). Components/metrics/incidents render only when
+   declared by the backend and the session has the read scope. */
+
+function createSystemStatusController(config) {
+  if (typeof window === "undefined" || !window.LlmSystemStatus) {
+    return null;
+  }
+  return window.LlmSystemStatus.createSystemStatusController({
+    config: config,
+    apiClient: state.apiClient,
+    auth: state.auth,
+    onChange: function (viewState) {
+      state.systemStatusViewState = viewState;
+      if (state.route === "system-status") { renderSystemStatusView(); }
+    },
+  });
+}
+
+function formatStatusTimestamp(value) {
+  if (!value) { return null; }
+  var date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value
+    : date.toLocaleString("pt-BR");
+}
+
+function renderSystemStatusView() {
+  var region = document.getElementById("system-status-region");
+  if (!region || !state.systemStatusViewState) { return; }
+  var vs = state.systemStatusViewState;
+  region.textContent = "";
+  var actions = el("div", "system-status__actions");
+  var refresh = el("button", "button", vs.refreshing
+    ? "Atualizando…" : "Atualizar agora");
+  refresh.type = "button";
+  refresh.disabled = vs.refreshing;
+  refresh.addEventListener("click", function () {
+    if (state.systemStatusView) { state.systemStatusView.refresh(); }
+  });
+  actions.appendChild(refresh);
+  if (vs.autoRefreshActive) {
+    actions.appendChild(el("span", null,
+      "Atualização automática limitada ativa."));
+  }
+  region.appendChild(actions);
+
+  if (vs.viewState === "loading" && !vs.model) {
+    var loading = el("p", null, "Verificando o status do sistema…");
+    loading.setAttribute("role", "status");
+    loading.setAttribute("aria-live", "polite");
+    loading.setAttribute("aria-busy", "true");
+    region.appendChild(loading);
+    return;
+  }
+  if ((vs.viewState === "error" || vs.viewState === "unavailable") &&
+      vs.error) {
+    var alert = el("p", "alert alert--error", vs.error.message);
+    alert.setAttribute("role", "alert");
+    region.appendChild(alert);
+    if (vs.error.correlationId) {
+      region.appendChild(el("p", null,
+        "correlation_id: " + vs.error.correlationId));
+    }
+    return;
+  }
+  if (!vs.model) { return; }
+  var model = vs.model;
+  if (vs.viewState === "partial") {
+    var partial = el("p", "alert alert--warning",
+      "Status parcial: exibindo a última verificação bem-sucedida" +
+      (vs.error ? " (" + vs.error.message + ")" : "."));
+    partial.setAttribute("role", "status");
+    region.appendChild(partial);
+  }
+  var summary = el("div", "system-status__summary");
+  var overall = el("p", "system-status__overall");
+  overall.setAttribute("role", "status");
+  overall.setAttribute("aria-live", "polite");
+  var mark = el("span", "system-status__mark", model.overall.mark);
+  mark.setAttribute("data-tone", model.overall.tone);
+  mark.setAttribute("aria-hidden", "true");
+  overall.appendChild(mark);
+  overall.appendChild(el("span", null, model.overall.label));
+  summary.appendChild(overall);
+  var checked = formatStatusTimestamp(vs.lastCheckedAt);
+  if (checked) {
+    summary.appendChild(el("p", null,
+      "Última verificação: " + checked));
+  }
+  region.appendChild(summary);
+
+  var meta = el("dl", "system-status__meta");
+  [["Aplicação", model.app], ["Versão", model.version],
+   ["Ambiente", model.environment]].forEach(function (pair) {
+    if (!pair[1]) { return; }
+    var wrap = el("div", null);
+    wrap.appendChild(el("dt", null, pair[0]));
+    wrap.appendChild(el("dd", null, pair[1]));
+    meta.appendChild(wrap);
+  });
+  if (meta.childNodes.length) { region.appendChild(meta); }
+
+  if (!model.detailsVisible) {
+    region.appendChild(el("p", null,
+      "Detalhes de componentes e métricas requerem permissão de " +
+      "leitura declarada pelo backend."));
+    return;
+  }
+  if (model.components && model.components.items.length) {
+    region.appendChild(el("h2", null, "Componentes"));
+    var list = el("ul", "system-status__components");
+    model.components.items.forEach(function (component) {
+      var item = el("li", "system-status__component");
+      item.appendChild(el("span", "system-status__component-name",
+        component.label));
+      var status = el("span", "system-status__component-status");
+      var cmark = el("span", "system-status__mark", component.mark);
+      cmark.setAttribute("data-tone", component.tone);
+      cmark.setAttribute("aria-hidden", "true");
+      status.appendChild(cmark);
+      status.appendChild(el("span", null, component.statusLabel));
+      item.appendChild(status);
+      if (component.detail) {
+        item.appendChild(el("span", null, component.detail));
+      }
+      list.appendChild(item);
+    });
+    region.appendChild(list);
+    if (model.components.truncated) {
+      region.appendChild(el("p", null,
+        "Lista de componentes truncada pela interface."));
+    }
+  }
+  if (model.metrics) {
+    region.appendChild(el("h2", null, "Métricas declaradas"));
+    var metrics = el("div", "system-status__metrics");
+    [["Latência da API (ms)", model.metrics.apiLatencyMs],
+     ["Uptime (s)", model.metrics.uptimeSeconds],
+     ["Execuções ativas", model.metrics.activeExecutions],
+     ["Falhas recentes", model.metrics.recentFailures],
+     ["Execuções totais", model.metrics.totalExecutions],
+     ["Disponibilidade", model.metrics.availability]
+    ].forEach(function (pair) {
+      if (pair[1] === null || pair[1] === undefined) { return; }
+      var card = el("div", "system-status__metric");
+      card.appendChild(el("p", "system-status__metric-value",
+        String(pair[1])));
+      card.appendChild(el("p", null, pair[0]));
+      metrics.appendChild(card);
+    });
+    if (metrics.childNodes.length) { region.appendChild(metrics); }
+  }
+  if (model.incidents && model.incidents.length) {
+    region.appendChild(el("h2", null, "Incidentes declarados"));
+    var incidents = el("ul", null);
+    model.incidents.forEach(function (incident) {
+      incidents.appendChild(el("li", null,
+        incident.title + " — " + incident.statusLabel));
+    });
+    region.appendChild(incidents);
+  }
+  if (model.observability && model.observability.length) {
+    region.appendChild(el("h2", null, "Observabilidade declarada"));
+    var obs = el("dl", "system-status__meta");
+    model.observability.forEach(function (row) {
+      var wrap = el("div", null);
+      wrap.appendChild(el("dt", null, row.key));
+      wrap.appendChild(el("dd", null, row.value));
+      obs.appendChild(wrap);
+    });
+    region.appendChild(obs);
+  }
+}
+
+function renderSystemStatusPage(section) {
+  var region = el("div", "system-status");
+  region.id = "system-status-region";
+  section.appendChild(region);
+  if (!state.systemStatusView) {
+    region.appendChild(el("p", null,
+      "Status indisponível nesta interface."));
+    return;
+  }
+  if (state.systemStatusView.getState().viewState === "idle") {
+    state.systemStatusView.load();
+  }
+  renderSystemStatusView();
+}
+
+/* ---------- Rendering -------------------------------------------------- */
+
+
 function renderLoginForm() {
   var form = document.createElement("form");
   form.className = "auth-form";
@@ -2380,6 +2606,9 @@ function renderPage(route) {
   if (route.name === "history") {
     renderHistoryPage(section);
   }
+  if (route.name === "system-status") {
+    renderSystemStatusPage(section);
+  }
   if (route.name === "unauthorized" || route.name === "forbidden") {
     var action = document.createElement("a");
     action.className = "button";
@@ -2404,6 +2633,10 @@ function renderPage(route) {
 }
 
 function onRouteChange(focusMain) {
+  if (state.route === "system-status" && state.systemStatusView &&
+      resolveRoute(window.location.hash).name !== "system-status") {
+    state.systemStatusView.stop();
+  }
   var route = resolveRoute(window.location.hash);
   if (state.route === "execution" && route.name !== "execution" &&
       state.executionDashboard) {
@@ -2500,6 +2733,9 @@ function applyConfig(config) {
   state.historyView = createHistoryController(config);
   state.historyViewState = state.historyView
     ? state.historyView.getState() : null;
+  state.systemStatusView = createSystemStatusController(config);
+  state.systemStatusViewState = state.systemStatusView
+    ? state.systemStatusView.getState() : null;
   var name = document.getElementById("app-name");
   if (name) { name.textContent = config.appName; }
   var badge = document.getElementById("environment-badge");
@@ -2582,6 +2818,7 @@ if (typeof module !== "undefined" && module.exports) {
     createRetrievalController: createRetrievalController,
     createCognitiveController: createCognitiveController,
     createHistoryController: createHistoryController,
+    createSystemStatusController: createSystemStatusController,
     createUiStatesLayer: createUiStatesLayer,
     mapUiError: mapUiError,
     renderUiState: renderUiState,
