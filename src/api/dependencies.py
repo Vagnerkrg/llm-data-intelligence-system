@@ -807,3 +807,16 @@ def get_ui_e2e_flow_platform() -> "UiE2eFlowPlatform":
     from src.ui_e2e_flow.platform import UiE2eFlowPlatform
 
     return UiE2eFlowPlatform(UiE2eFlowConfig.from_env())
+
+
+def get_ui_release_platform() -> "UiReleasePlatform":
+    """UI Release Readiness gate platform (#118).
+
+    Declared-evidence gate only; it never reads the repository.
+    Ready never proves the UI release-ready in a real browser
+    against a deployed backend.
+    """
+    from src.ui_release.config import UiReleaseConfig
+    from src.ui_release.platform import UiReleasePlatform
+
+    return UiReleasePlatform(UiReleaseConfig.from_env())

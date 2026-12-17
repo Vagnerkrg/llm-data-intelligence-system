@@ -120,6 +120,7 @@ from src.api.routes_ui_cognitive_dashboard import (
     router as ui_cognitive_dashboard_router,
 )
 from src.api.routes_ui_e2e_flow import router as ui_e2e_flow_router
+from src.api.routes_ui_release import router as ui_release_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -575,4 +576,11 @@ app.include_router(
 # deployed backend; context preservation only, no invented states.
 app.include_router(
     ui_e2e_flow_router,
+)
+
+# UI Release Readiness & Hardening (#118): declared-evidence gate.
+# Ready never proves the UI release-ready in a real browser against
+# a deployed backend; open critical/high findings block the gate.
+app.include_router(
+    ui_release_router,
 )
