@@ -96,6 +96,7 @@ from src.api.routes_ui_shell import (
 from src.api.routes_ui_api_client import (
     router as ui_api_client_router,
 )
+from src.api.routes_ui_auth import router as ui_auth_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -452,4 +453,11 @@ app.include_router(
 # coverage gate. Ready never proves contract compatibility in deployment.
 app.include_router(
     ui_api_client_router,
+)
+
+# Authentication & Authorization UI (#104): frontend auth layer plus
+# declared coverage gate. Backend remains the authority; ready never
+# proves a real session provider is wired in deployment.
+app.include_router(
+    ui_auth_router,
 )
