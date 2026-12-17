@@ -106,6 +106,7 @@ from src.api.routes_ui_memory_knowledge import (
 from src.api.routes_ui_learning_evolution import (
     router as ui_learning_evolution_router,
 )
+from src.api.routes_ui_history import router as ui_history_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -505,4 +506,11 @@ app.include_router(
 # the views work against a deployed backend.
 app.include_router(
     ui_learning_evolution_router,
+)
+
+# Execution History (#110): frontend history page plus declared
+# coverage gate. Backend remains source of truth; ready never
+# proves the page works against a deployed backend.
+app.include_router(
+    ui_history_router,
 )

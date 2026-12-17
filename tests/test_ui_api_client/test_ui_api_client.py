@@ -395,7 +395,10 @@ class ClientStaticTests(unittest.TestCase):
                           "learningEvolutionMaxEvents",
                           "learningEvolutionContentMaxLength",
                           "retrievalPreviewLength",
-                          "retrievalContentMaxLength"})
+                          "retrievalContentMaxLength", "historyPageSize",
+                          "historySummaryMaxLength",
+                          "historySupportsDateFilter",
+                          "historySupportsQuerySearch"})
         self.assertTrue(config["apiBaseUrl"].startswith("/"))
 
     def test_honest_executions_list_gap(self):
