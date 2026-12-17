@@ -100,6 +100,9 @@ from src.api.routes_ui_auth import router as ui_auth_router
 from src.api.routes_ui_query import router as ui_query_router
 from src.api.routes_ui_execution import router as ui_execution_router
 from src.api.routes_ui_trace import router as ui_trace_router
+from src.api.routes_ui_memory_knowledge import (
+    router as ui_memory_knowledge_router,
+)
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -485,4 +488,11 @@ app.include_router(
 # a deployed backend.
 app.include_router(
     ui_trace_router,
+)
+
+# Memory & Knowledge Views (#108): frontend retrieval pages plus
+# declared coverage gate. Backend remains source of truth; ready
+# never proves the views work against a deployed backend.
+app.include_router(
+    ui_memory_knowledge_router,
 )

@@ -674,3 +674,16 @@ def get_ui_trace_platform() -> "UiTracePlatform":
     from src.ui_trace.platform import UiTracePlatform
 
     return UiTracePlatform(UiTraceConfig.from_env())
+
+
+def get_ui_memory_knowledge_platform() -> "UiMemoryKnowledgePlatform":
+    """Memory & Knowledge Views gate platform (#108).
+
+    Declared-evidence gate only; it never reads or mutates real
+    memory or knowledge. The backend remains authoritative for
+    retrieval, relevance, sources and authorization.
+    """
+    from src.ui_memory_knowledge.config import UiMemoryKnowledgeConfig
+    from src.ui_memory_knowledge.platform import UiMemoryKnowledgePlatform
+
+    return UiMemoryKnowledgePlatform(UiMemoryKnowledgeConfig.from_env())

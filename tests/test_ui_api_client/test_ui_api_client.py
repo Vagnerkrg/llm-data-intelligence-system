@@ -390,7 +390,10 @@ class ClientStaticTests(unittest.TestCase):
              "apiRetryMaxAttempts", "authMode", "queryMaxLength",
                           "queryRecentLimit", "executionPollIntervalMs",
                           "executionPollMaxAttempts", "tracePollIntervalMs",
-                          "tracePollMaxAttempts", "traceMaxEvents"})
+                          "tracePollMaxAttempts", "traceMaxEvents",
+                          "retrievalMaxItems", "retrievalPageSize",
+                          "retrievalPreviewLength",
+                          "retrievalContentMaxLength"})
         self.assertTrue(config["apiBaseUrl"].startswith("/"))
 
     def test_honest_executions_list_gap(self):
