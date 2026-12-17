@@ -99,6 +99,7 @@ from src.api.routes_ui_api_client import (
 from src.api.routes_ui_auth import router as ui_auth_router
 from src.api.routes_ui_query import router as ui_query_router
 from src.api.routes_ui_execution import router as ui_execution_router
+from src.api.routes_ui_trace import router as ui_trace_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -476,4 +477,12 @@ app.include_router(
 # ready never proves the dashboard works against a deployed backend.
 app.include_router(
     ui_execution_router,
+)
+
+# Cognitive Trace Visualization (#107): frontend trace page plus
+# declared coverage gate. Backend remains source of truth for trace
+# events and their order; ready never proves the view works against
+# a deployed backend.
+app.include_router(
+    ui_trace_router,
 )

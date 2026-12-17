@@ -1,0 +1,132 @@
+/* Cognitive Trace Visualization styles — issue #107.
+   Consumes Design System tokens from issue #101 (fallbacks mirror
+   them, as in app.css #102/execution.css #106); no new palette.
+   State is never color alone: mark + word accompany every tone. */
+
+.trace-view { display: grid; gap: var(--space-4, 16px); }
+.trace-header {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: var(--space-4, 16px); flex-wrap: wrap;
+}
+.trace-header h2 { margin: 0; }
+.trace-id, .trace-muted {
+  color: var(--color-muted, #3E5C76);
+}
+.trace-id {
+  margin: var(--space-1, 4px) 0 0; overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.trace-actions {
+  display: flex; gap: var(--space-2, 8px); flex-wrap: wrap;
+}
+.trace-layout {
+  display: grid; gap: var(--space-4, 16px);
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: start;
+}
+.trace-panel {
+  border: 1px solid var(--color-border, #9FB3C8);
+  border-radius: var(--radius-md, 10px);
+  background: var(--color-surface, #FFFFFF);
+  padding: var(--space-4, 16px);
+  min-width: 0;
+}
+.trace-panel h3 { margin-top: 0; }
+.trace-groups {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: var(--space-3, 12px);
+}
+.trace-group {
+  border-left: 3px solid var(--color-border, #9FB3C8);
+  padding-left: var(--space-3, 12px);
+}
+.trace-group[data-tone="success"] {
+  border-left-color: var(--color-success, #116B2E);
+}
+.trace-group[data-tone="active"] {
+  border-left-color: var(--color-active, #0B4FCE);
+}
+.trace-group[data-tone="error"] {
+  border-left-color: var(--color-error, #A61C14);
+}
+.trace-group__toggle {
+  display: flex; align-items: center; gap: var(--space-2, 8px);
+  width: 100%; min-height: var(--target-min, 44px);
+  background: none; border: 0; padding: var(--space-1, 4px) 0;
+  font: inherit; font-weight: 700; text-align: left; cursor: pointer;
+  color: var(--color-text, #102A43);
+}
+.trace-group__meta {
+  color: var(--color-muted, #3E5C76);
+  font-size: var(--text-caption, 12px); font-weight: 400;
+}
+.trace-events {
+  list-style: none; margin: 0; padding: 0 0 0 var(--space-4, 16px);
+  display: grid; gap: var(--space-1, 4px);
+}
+.trace-event__button {
+  display: flex; align-items: baseline; gap: var(--space-2, 8px);
+  flex-wrap: wrap; width: 100%;
+  min-height: var(--target-min, 44px);
+  background: none; border: 1px solid transparent;
+  border-radius: var(--radius-sm, 6px);
+  padding: var(--space-1, 4px) var(--space-2, 8px);
+  font: inherit; text-align: left; cursor: pointer;
+  color: var(--color-text, #102A43);
+}
+.trace-event__button[aria-current="true"] {
+  border-color: var(--color-active, #0B4FCE);
+  background: var(--color-info-bg, #EAF1FE);
+}
+.trace-event[data-state="done"] .trace-event__mark {
+  color: var(--color-success, #116B2E); font-weight: 700;
+}
+.trace-event[data-state="active"] .trace-event__mark {
+  color: var(--color-active, #0B4FCE); font-weight: 700;
+}
+.trace-event[data-state="failed"] .trace-event__mark {
+  color: var(--color-error, #A61C14); font-weight: 700;
+}
+.trace-event__meta {
+  color: var(--color-muted, #3E5C76);
+  font-size: var(--text-caption, 12px);
+}
+.trace-event__details {
+  margin: 0 0 var(--space-2, 8px) var(--space-6, 24px);
+  color: var(--color-muted, #3E5C76);
+}
+.trace-metadata {
+  display: grid; gap: var(--space-2, 8px); margin: 0;
+}
+.trace-metadata__row {
+  display: grid; grid-template-columns: minmax(120px, 0.8fr) 1.2fr;
+  gap: var(--space-3, 12px);
+}
+.trace-metadata dt { font-weight: 700; overflow-wrap: anywhere; }
+.trace-metadata dd { margin: 0; overflow-wrap: anywhere; }
+.trace-empty { color: var(--color-muted, #3E5C76); }
+.trace-skeleton {
+  min-height: 120px; border-radius: var(--radius-md, 10px);
+  background: var(--color-neutral-bg, #EAF0F6);
+  padding: var(--space-4, 16px);
+}
+.trace-errors, .trace-metrics {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: var(--space-2, 8px);
+}
+
+@media (max-width: 1024px) {
+  .trace-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+  .trace-actions { width: 100%; }
+  .trace-actions .button { flex: 1; }
+  .trace-metadata__row { grid-template-columns: 1fr; gap: 2px; }
+}
+@media (max-width: 480px) {
+  .trace-panel { padding: var(--space-3, 12px); }
+  .trace-events { padding-left: var(--space-2, 8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trace-view * { scroll-behavior: auto; }
+}
