@@ -820,3 +820,14 @@ def get_ui_release_platform() -> "UiReleasePlatform":
     from src.ui_release.platform import UiReleasePlatform
 
     return UiReleasePlatform(UiReleaseConfig.from_env())
+
+
+def get_client_learning_store() -> "ClientLearningStore":
+    """Base isolada de aprendizado por cliente (gaps #346).
+
+    Um arquivo JSON por (conta, contexto) sob
+    LLM_CLIENT_LEARNING_DIR (padrao data/client-learning).
+    """
+    from src.client_learning.store import ClientLearningStore
+
+    return ClientLearningStore()

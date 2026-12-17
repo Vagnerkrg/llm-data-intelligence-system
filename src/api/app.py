@@ -121,6 +121,10 @@ from src.api.routes_ui_cognitive_dashboard import (
 )
 from src.api.routes_ui_e2e_flow import router as ui_e2e_flow_router
 from src.api.routes_ui_release import router as ui_release_router
+from src.api.routes_client_learning import (
+    router as client_learning_router,
+)
+from src.api.routes_screens import router as screens_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -583,4 +587,16 @@ app.include_router(
 # a deployed backend; open critical/high findings block the gate.
 app.include_router(
     ui_release_router,
+)
+
+# Gaps #346: aprendizado isolado por cliente (base propria por
+# conta/contexto, consentimento explicito, sem misturar clientes).
+app.include_router(
+    client_learning_router,
+)
+
+# Gaps #346 / #257: telas reais servidas em /app e artes oficiais
+# de branding decodificadas em /assets/branding/*.
+app.include_router(
+    screens_router,
 )
