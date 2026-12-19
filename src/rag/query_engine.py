@@ -54,6 +54,34 @@ def detect_dataset_filter(question, metadata):
     return best
 
 
+# Aggregate questions ("vendas totais", "quanto o frete representa")
+# are answered by the dataset overview document, but hash-embedding
+# ranking put segment documents (regions, categories) above it and
+# outside top-5 in the 2026-12-19 rerun (superstore-totals and
+# olist-freight stayed wrong even with the dataset filter). Pinning
+# the overview of the *named* dataset first is deterministic and
+# generic: it keys off the summary titles the index already carries
+# ("visão geral ...", "subcategorias deficitárias ..."), never off a
+# specific dataset or question.
+_AGGREGATE_TOKENS = {
+    "total", "totais", "geral", "representa", "margem", "percentual",
+}
+_DEFICIT_TOKENS = {
+    "prejuizo", "deficitaria", "deficitarias", "deficitarios", "perda",
+    "perdas",
+}
+
+
+def _pinned_titles(question):
+    tokens = set(re.findall(r"[a-z0-9]+", _normalize(question)))
+    pins = []
+    if tokens & _AGGREGATE_TOKENS:
+        pins.append("visao geral")
+    if tokens & _DEFICIT_TOKENS:
+        pins.append("deficit")
+    return pins
+
+
 class RAGQueryEngine:
     """
     Retrieval Augmented Generation query engine.
@@ -107,7 +135,12 @@ class RAGQueryEngine:
             )
             if results:
                 route = {**route, "dataset_filter": dataset_filter}
-                return results, route, False
+                pinned = self._pin_summary_documents(
+                    question, dataset_filter, results, top_k
+                )
+                if pinned is not results:
+                    route = {**route, "pinned_summary": True}
+                return pinned, route, False
 
         source = route["domain"] if route["domain"] != "general" else None
         results = self.vector_index.search(embedding, top_k=top_k, source=source)
@@ -120,6 +153,52 @@ class RAGQueryEngine:
                 fallback_used = True
 
         return results, route, fallback_used
+
+    def _pin_summary_documents(self, question, dataset_filter, results, top_k):
+        """Put the named dataset's overview/deficit summary first.
+
+        Only inside the dataset the question named, and only for
+        aggregate/deficit intent, so ordinary detail questions keep
+        pure similarity ranking. The pinned document keeps its real
+        similarity score when it was already retrieved; when it fell
+        outside top-k it enters with score 0.0 and the route records
+        the pin, so the context stays auditable.
+        """
+        pins = _pinned_titles(question)
+        if not pins:
+            return results
+        metadata = getattr(self.vector_index, "metadata", []) or []
+        documents = getattr(self.vector_index, "documents", []) or []
+        pinned = []
+        for needle in pins:
+            for index, item in enumerate(metadata):
+                item = item or {}
+                if dataset_filter not in _normalize(item.get("dataset", "")):
+                    continue
+                if needle not in _normalize(item.get("title", "")):
+                    continue
+                if index >= len(documents):
+                    continue
+                pinned.append(
+                    {
+                        "document": documents[index],
+                        "metadata": item,
+                        "score": 0.0,
+                    }
+                )
+                break
+        if not pinned:
+            return results
+        pinned_texts = {item["document"] for item in pinned}
+        rest = []
+        for item in results:
+            if item["document"] in pinned_texts:
+                for pin in pinned:
+                    if pin["document"] == item["document"]:
+                        pin["score"] = item.get("score", 0.0)
+                continue
+            rest.append(item)
+        return (pinned + rest)[:top_k]
 
     def build_context(self, results):
         """Structured context with auditable metadata.

@@ -82,6 +82,47 @@ def test_named_dataset_never_retrieves_other_dataset():
     )
 
 
+def test_aggregate_question_pins_named_dataset_overview_first():
+    # Segment documents outrank the overview under hash embeddings;
+    # the overview holds the totals the question asks for.
+    index = VectorIndex("unused.pkl")
+    index.add(
+        [[0.0, 1.0], [0.1, 0.9], [1.0, 0.0]],
+        [
+            "Superstore West region subtotal",
+            "Superstore East region subtotal",
+            "Superstore overview totals",
+        ],
+        metadata=[
+            {"dataset": "Sample Superstore", "source": "products",
+             "file": "superstore.csv", "title": "região West"},
+            {"dataset": "Sample Superstore", "source": "products",
+             "file": "superstore.csv", "title": "região East"},
+            {"dataset": "Sample Superstore", "source": "products",
+             "file": "superstore.csv",
+             "title": "visão geral vendas lucro"},
+        ],
+    )
+    engine = RAGQueryEngine(
+        embedding_generator=_Embeddings(), vector_index=index, llm=_LLM()
+    )
+    results, route, _ = engine.retrieve(
+        "Quais foram as vendas totais e a margem do Superstore?",
+        top_k=2,
+    )
+    assert route["pinned_summary"] is True
+    assert results[0]["document"] == "Superstore overview totals"
+    assert len(results) == 2
+
+
+def test_detail_question_keeps_similarity_ranking():
+    engine = RAGQueryEngine(
+        embedding_generator=_Embeddings(), vector_index=_index(), llm=_LLM()
+    )
+    _, route, _ = engine.retrieve("vendas da região West do Superstore?")
+    assert "pinned_summary" not in route
+
+
 def test_context_carries_auditable_metadata():
     engine = RAGQueryEngine(
         embedding_generator=_Embeddings(), vector_index=_index(), llm=_LLM()
