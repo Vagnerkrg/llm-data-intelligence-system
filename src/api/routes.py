@@ -9,6 +9,7 @@ from fastapi import (
 )
 
 from src.api.auth import (
+    require_account_key,
     require_execute_scope,
     verify_api_key,
 )
@@ -142,6 +143,7 @@ def execute(
     ),
     x_account_id: str | None = Header(default=None),
     x_client_context: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None),
 ) -> ExecutionResponse:
     """Execute a query through the public Execution API contract.
 
@@ -166,6 +168,9 @@ def execute(
         )
     if not x_account_id:
         return service.execute(request)
+    # Gaps #346: conta declarada exige a chave da propria conta
+    # (quando chaves por conta estao configuradas).
+    require_account_key(x_account_id, x_api_key)
     try:
         enriched = learning_store.enrich_question(
             x_account_id, x_client_context, request.query)

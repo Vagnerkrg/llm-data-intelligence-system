@@ -28,3 +28,12 @@ cabeçalho sem o outro ou contexto inválido = 422 (falha fechado).
 
 Telas em `GET /app/`; artes oficiais em `/assets/branding/...`.
 Detalhes e limites: `docs/adr/ADR-019-070-client-learning-and-screens.md`.
+
+## Autenticação por conta (gaps #346)
+
+Defina `LLM_ACCOUNT_API_KEYS` como JSON `{"conta": "chave"}` no
+ambiente do servidor (nunca no código/chat). Com isso, rotas de
+aprendizado isolado e `/api/v1/ask` com `X-Account-Id` exigem a
+chave da própria conta; chave global/readonly/de outra conta recebe
+403. Sem a variável, vale o modo legado de chave única
+(single-tenant/dev). Valor malformado falha fechado (503).

@@ -3,15 +3,19 @@
 Leituras aceitam a chave read-only; mutacoes exigem escopo execute.
 Toda rota exige X-Account-Id igual a conta da rota: cruzamento entre
 contas falha fechado (403) mesmo com chave valida. Isso evita acesso
-acidental a base de outro cliente; autenticacao por conta/sessao
-segue como gap registrado (a chave atual e global).
+acidental a base de outro cliente; com LLM_ACCOUNT_API_KEYS
+configurado, cada conta exige a propria chave.
 """
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
-from src.api.auth import require_execute_scope, verify_api_key
+from src.api.auth import (
+    require_account_key,
+    require_execute_scope,
+    verify_api_key,
+)
 from src.api.dependencies import get_client_learning_store
 from src.api.rate_limit import check_rate_limit
 from src.client_learning.store import ClientLearningStore
@@ -21,13 +25,17 @@ _READ = [Depends(verify_api_key), Depends(check_rate_limit)]
 _WRITE = [Depends(require_execute_scope), Depends(check_rate_limit)]
 
 
-def _guard(account: str, header_account: str | None) -> None:
+def _guard(account: str, header_account: str | None,
+           presented_key: str | None = None) -> None:
     if not header_account or header_account != account:
         raise HTTPException(
             status_code=403,
             detail={"error": "FORBIDDEN",
                     "message": "Account header does not match route."},
         )
+    # Gaps #346: com chaves por conta configuradas, so a chave da
+    # propria conta acessa a base isolada (global nao cruza contas).
+    require_account_key(account, presented_key)
 
 
 def _call(fn):
@@ -66,9 +74,10 @@ class QuestionBody(BaseModel):
     dependencies=_WRITE)
 def consent(account: str, context: str, body: ConsentBody,
             x_account_id: str | None = Header(default=None),
+            x_api_key: str | None = Header(default=None),
             store: ClientLearningStore = Depends(
                 get_client_learning_store)):
-    _guard(account, x_account_id)
+    _guard(account, x_account_id, x_api_key)
     return _call(lambda: store.set_consent(
         account, context, body.enabled, erase=body.erase))
 
@@ -78,9 +87,10 @@ def consent(account: str, context: str, body: ConsentBody,
     dependencies=_WRITE)
 def ingest(account: str, context: str, body: SpreadsheetBody,
            x_account_id: str | None = Header(default=None),
+            x_api_key: str | None = Header(default=None),
            store: ClientLearningStore = Depends(
                get_client_learning_store)):
-    _guard(account, x_account_id)
+    _guard(account, x_account_id, x_api_key)
     return _call(lambda: store.ingest_spreadsheet(
         account, context, body.source, body.rows,
         category_map=body.category_map))
@@ -91,9 +101,10 @@ def ingest(account: str, context: str, body: SpreadsheetBody,
     dependencies=_WRITE)
 def teach(account: str, context: str, body: TeachBody,
           x_account_id: str | None = Header(default=None),
+            x_api_key: str | None = Header(default=None),
           store: ClientLearningStore = Depends(
               get_client_learning_store)):
-    _guard(account, x_account_id)
+    _guard(account, x_account_id, x_api_key)
     return _call(lambda: store.teach(
         account, context, body.kind, body.key, body.value))
 
@@ -103,9 +114,10 @@ def teach(account: str, context: str, body: TeachBody,
     dependencies=_WRITE)
 def question(account: str, context: str, body: QuestionBody,
              x_account_id: str | None = Header(default=None),
+            x_api_key: str | None = Header(default=None),
              store: ClientLearningStore = Depends(
                  get_client_learning_store)):
-    _guard(account, x_account_id)
+    _guard(account, x_account_id, x_api_key)
     return _call(lambda: store.record_question(
         account, context, body.question))
 
@@ -115,9 +127,10 @@ def question(account: str, context: str, body: QuestionBody,
     dependencies=_READ)
 def profile(account: str, context: str,
             x_account_id: str | None = Header(default=None),
+            x_api_key: str | None = Header(default=None),
             store: ClientLearningStore = Depends(
                 get_client_learning_store)):
-    _guard(account, x_account_id)
+    _guard(account, x_account_id, x_api_key)
     return _call(lambda: store.profile(account, context))
 
 
@@ -126,7 +139,8 @@ def profile(account: str, context: str,
     dependencies=_READ)
 def resolve(account: str, context: str, term: str,
             x_account_id: str | None = Header(default=None),
+            x_api_key: str | None = Header(default=None),
             store: ClientLearningStore = Depends(
                 get_client_learning_store)):
-    _guard(account, x_account_id)
+    _guard(account, x_account_id, x_api_key)
     return _call(lambda: store.resolve(account, context, term))
