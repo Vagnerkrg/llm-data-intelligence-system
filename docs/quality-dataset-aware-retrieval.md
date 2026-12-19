@@ -36,8 +36,41 @@ preço+frete. Eles só não entraram no contexto:
   taxa de chargeback quando há coluna `has_cbk`). Carregar o CloudWalk
   vira passo reproduzível a partir do arquivo, sem número digitado à mão.
 
-## Pendente após merge (aprovação do Vagner)
+## Rodada 2026-12-19 (Moto G7 atualizado): 0,8485 — alvo atingido
 
-Atualizar o Moto G7, carregar o CSV do CloudWalk gerando os resumos,
-reindexar e rerodar a rodada completa; só então declarar novo score.
-Nenhum caso foi removido e o alvo 0,80 não foi alterado.
+O servidor ainda rodava código anterior a esta correção (top_k=3, sem
+filtro por dataset) e o índice tinha 49 documentos sem CloudWalk; a
+rodada da madrugada repetiu 0,6515. Na mesma manhã, com aprovação do
+Vagner ("ataca a qualidade no servidor agora"):
+
+- Código do servidor atualizado para a main atual (+ esta correção),
+  com backup do `src/` e do índice anteriores no aparelho.
+- CloudWalk carregado do CSV do case (`transactional-sample.csv`,
+  3.199 transações, 391 chargebacks, 12,22% — calculados do arquivo
+  por `summarize_csv`, nenhum número digitado) e resumos do
+  Superstore mesclados (inclui a listagem de subcategorias
+  deficitárias Tables/Bookcases/Supplies). Índice: 49 → 62 documentos.
+- Simulação local do retrieval mostrou o resíduo: mesmo com filtro,
+  o documento de visão geral ficava fora do top-5 em
+  `superstore-totals` e `olist-freight` (documentos de segmento
+  ranqueavam acima). Correção: pergunta agregada ("totais", "margem",
+  "representa"...) ou de prejuízo fixa primeiro o resumo
+  correspondente ("visão geral"/"deficitárias") **do dataset citado**
+  (`_pin_summary_documents`); pergunta de detalhe mantém o ranking
+  por similaridade.
+- Reindexação virou passo reproduzível:
+  `scripts/reindex_public_test.py` + `src/quality/public_index.py`
+  mesclam resumos de CSVs públicos no `documents.jsonl` (documento
+  existente vence em título duplicado) e reconstróem o índice.
+- Rodada completa na rota autenticada do servidor:
+  **mean 0,8485, verdict `meets_target`, sem regressão**
+  (relatório `report-2026-12-19-dia.json`). Casos fracos restantes:
+  `cloudwalk-total` 0,5 (respondeu 391 chargebacks, não citou as
+  3.199 transações), `superstore-discount` 0,5 e `olist-late` 0,3333
+  por formato de número sem separador de milhar ("1393", "96478")
+  que os patterns do conjunto não casam — fato presente, formato
+  divergente; registrado sem afrouxar o conjunto nem o alvo.
+
+Nenhum caso foi removido e o alvo 0,80 não foi alterado. Qualidade
+≥0,80 era um dos gates do beta fechado; os demais (teste do Vagner,
+autenticação por conta) seguem na issue #346.

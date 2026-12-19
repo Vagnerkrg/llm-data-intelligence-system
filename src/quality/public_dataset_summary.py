@@ -100,7 +100,7 @@ def summarize_csv(path, dataset_name):
             groups = {}
             for row in rows:
                 key = str(row.get(group_col, "")).strip()
-                if not key:
+                if not key or key.lower() in {"none", "nan", "null"}:
                     continue
                 entry = groups.setdefault(key, {"rows": 0, "sales": 0.0, "profit": 0.0})
                 entry["rows"] += 1
@@ -141,7 +141,7 @@ def summarize_csv(path, dataset_name):
             groups = {}
             for row in rows:
                 key = str(row.get(group_col, "")).strip()
-                if not key:
+                if not key or key.lower() in {"none", "nan", "null"}:
                     continue
                 entry = groups.setdefault(key, {"price": 0.0, "freight": 0.0})
                 entry["price"] += _parse_number(row.get(price_col)) or 0.0
