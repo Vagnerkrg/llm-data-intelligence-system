@@ -23,6 +23,7 @@ Key material is never echoed in error messages or logs.
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 from dataclasses import dataclass
@@ -43,6 +44,7 @@ from src.api.security_audit import (
 API_KEY_HEADER_NAME = "X-API-Key"
 API_KEY_ENV_VAR = "LLM_API_KEY"
 READONLY_API_KEY_ENV_VAR = "LLM_API_KEY_READONLY"
+ACCOUNT_KEYS_ENV_VAR = "LLM_ACCOUNT_API_KEYS"
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,59 @@ def _expected_api_key() -> str | None:
 def _expected_readonly_api_key() -> str | None:
     """Read the configured read-only API key at request time."""
     return os.environ.get(READONLY_API_KEY_ENV_VAR) or None
+
+
+def account_api_keys() -> dict[str, str]:
+    """Per-account keys from LLM_ACCOUNT_API_KEYS (JSON object).
+
+    Gaps #346: each account gets its own key so a global key can no
+    longer read another client's isolated learning base. Unset/empty
+    keeps the legacy single-key behaviour (single-tenant/dev). A
+    malformed value fails closed (503) instead of silently falling
+    back to the global key. Key material is never logged/echoed.
+    """
+    raw = os.environ.get(ACCOUNT_KEYS_ENV_VAR) or ""
+    if not raw.strip():
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        parsed = None
+    if not isinstance(parsed, dict) or not all(
+        isinstance(k, str) and k and isinstance(v, str) and v
+        for k, v in parsed.items()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "SERVICE_UNAVAILABLE",
+                "message": "Account authentication is misconfigured.",
+            },
+        )
+    return parsed
+
+
+def require_account_key(account: str, presented_key: str | None) -> None:
+    """Bind an account-scoped request to that account's own key.
+
+    No-op when per-account keys are not configured (legacy mode).
+    When configured, only the exact account key passes: the global
+    key, the read-only key and other accounts' keys are denied.
+    """
+    keys = account_api_keys()
+    if not keys:
+        return
+    expected = keys.get(account)
+    if expected is None or presented_key is None or not (
+        secrets.compare_digest(presented_key, expected)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": "FORBIDDEN",
+                "message": "The API key does not belong to this account.",
+            },
+        )
 
 
 def verify_api_key(
@@ -158,6 +213,18 @@ def verify_api_key(
         request=request,
         key_present=True,
     )
+
+    for account_id, account_key in account_api_keys().items():
+        if secrets.compare_digest(presented_key, account_key):
+            log_security_event(
+                event=EVENT_AUTH_SUCCESS,
+                outcome="allowed",
+                request=request,
+                key_id=f"account:{account_id}",
+                key_present=True,
+            )
+            return ApiKey(scope="execute",
+                          key_id=f"account:{account_id}")
 
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
