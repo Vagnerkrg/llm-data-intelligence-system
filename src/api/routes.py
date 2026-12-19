@@ -3,6 +3,7 @@
 from fastapi import (
     APIRouter,
     Depends,
+    Header,
     HTTPException,
     status,
 )
@@ -13,6 +14,7 @@ from src.api.auth import (
 )
 from src.api.rate_limit import check_rate_limit
 from src.api.dependencies import (
+    get_client_learning_store,
     get_cognitive_state_service,
     get_execution_service,
     get_execution_trace_service,
@@ -135,11 +137,55 @@ def execute(
     service: ExecutionApplicationService = Depends(
         get_execution_service,
     ),
+    learning_store=Depends(
+        get_client_learning_store,
+    ),
+    x_account_id: str | None = Header(default=None),
+    x_client_context: str | None = Header(default=None),
 ) -> ExecutionResponse:
-    """Execute a query through the public Execution API contract."""
-    return service.execute(
-        request,
-    )
+    """Execute a query through the public Execution API contract.
+
+    Gaps #346: com X-Account-Id + X-Client-Context
+    (personal|corporate), a pergunta e enriquecida apenas com o
+    aprendizado isolado daquela conta/contexto (e registrada como
+    frequente, se houver consentimento). Sem os cabecalhos, o
+    comportamento e o anterior, sem aprendizado. Um cabecalho sem o
+    outro, ou contexto invalido, falha fechado (422) em vez de
+    adivinhar a base de alguem.
+    """
+    if bool(x_account_id) != bool(x_client_context):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "VALIDATION_ERROR",
+                "message": (
+                    "X-Account-Id and X-Client-Context "
+                    "must be sent together."
+                ),
+            },
+        )
+    if not x_account_id:
+        return service.execute(request)
+    try:
+        enriched = learning_store.enrich_question(
+            x_account_id, x_client_context, request.query)
+        recorded = learning_store.record_question(
+            x_account_id, x_client_context, request.query)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "VALIDATION_ERROR",
+                    "message": str(exc)},
+        ) from exc
+    response = service.execute(
+        request.model_copy(update={"query": enriched["question"]}))
+    response.metadata.values["client_learning"] = {
+        "context": x_client_context,
+        "consent": enriched["consent"],
+        "applied": enriched["applied"],
+        "recorded": bool(recorded.get("recorded")),
+    }
+    return response
 
 
 @router.get(
