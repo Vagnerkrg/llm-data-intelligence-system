@@ -1,0 +1,547 @@
+{
+  "cases": [
+    {
+      "case_id": "cloudwalk-total",
+      "dataset": "cloudwalk",
+      "facts": [
+        {
+          "label": "3199 transacoes",
+          "patterns": [
+            "3[.,]?199"
+          ]
+        },
+        {
+          "label": "391 chargebacks",
+          "patterns": [
+            "\\b391\\b"
+          ]
+        }
+      ],
+      "question": "Quantas transações CNP e quantos chargebacks há no dataset?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "cloudwalk-rate",
+      "dataset": "cloudwalk",
+      "facts": [
+        {
+          "label": "12.22%",
+          "patterns": [
+            "12[.,]22\\s*%"
+          ]
+        }
+      ],
+      "question": "Qual a taxa de chargeback do dataset?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "cloudwalk-risk",
+      "dataset": "cloudwalk",
+      "facts": [
+        {
+          "label": "sinal de risco",
+          "patterns": [
+            "risco|chargeback|fraude|disputa"
+          ]
+        }
+      ],
+      "question": "Quais sinais indicam risco de chargeback?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "superstore-totals",
+      "dataset": "superstore",
+      "facts": [
+        {
+          "label": "vendas US$ 2.297.200,86",
+          "patterns": [
+            "2[.,]297[.,]200"
+          ]
+        },
+        {
+          "label": "lucro US$ 286.397,02",
+          "patterns": [
+            "286[.,]397"
+          ]
+        },
+        {
+          "label": "margem 12,47%",
+          "patterns": [
+            "12[.,]47\\s*%"
+          ]
+        }
+      ],
+      "question": "Quais foram as vendas totais, o lucro total e a margem do Superstore?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "superstore-discount",
+      "dataset": "superstore",
+      "facts": [
+        {
+          "label": "1.393 linhas com desconto >= 30%",
+          "patterns": [
+            "1[.,]393"
+          ]
+        },
+        {
+          "label": "prejuizo de US$ 135.376,06",
+          "patterns": [
+            "135[.,]376"
+          ]
+        }
+      ],
+      "question": "Qual o resultado das linhas com desconto de 30% ou mais no Superstore?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "superstore-deficit",
+      "dataset": "superstore",
+      "facts": [
+        {
+          "label": "Tables deficitaria",
+          "patterns": [
+            "tables|mesas"
+          ]
+        },
+        {
+          "label": "Tables -US$ 17.725,48",
+          "patterns": [
+            "17[.,]725"
+          ]
+        },
+        {
+          "label": "Bookcases deficitaria",
+          "patterns": [
+            "bookcases|estantes"
+          ]
+        }
+      ],
+      "question": "Quais subcategorias do Superstore deram prejuízo e de quanto foi o maior?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "olist-late",
+      "dataset": "olist",
+      "facts": [
+        {
+          "label": "96.478 entregues",
+          "patterns": [
+            "96[.,]478"
+          ]
+        },
+        {
+          "label": "7.826 atrasados",
+          "patterns": [
+            "7[.,]826"
+          ]
+        },
+        {
+          "label": "8,11% de atraso",
+          "patterns": [
+            "8[.,]11\\s*%"
+          ]
+        }
+      ],
+      "question": "Quantos pedidos da Olist foram entregues, quantos atrasaram e qual a taxa de atraso?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "olist-rating",
+      "dataset": "olist",
+      "facts": [
+        {
+          "label": "atrasados nota 2,567",
+          "patterns": [
+            "2[.,]567"
+          ]
+        },
+        {
+          "label": "no prazo nota 4,294",
+          "patterns": [
+            "4[.,]294"
+          ]
+        }
+      ],
+      "question": "Qual a nota média dos pedidos atrasados e dos entregues no prazo na Olist?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "olist-freight",
+      "dataset": "olist",
+      "facts": [
+        {
+          "label": "frete 14,21% de preco+frete",
+          "patterns": [
+            "14[.,]21\\s*%"
+          ]
+        },
+        {
+          "label": "eletronicos 22,52%",
+          "patterns": [
+            "22[.,]52\\s*%"
+          ]
+        }
+      ],
+      "question": "Quanto o frete representa do total (preço + frete) na Olist e qual categoria tem a maior participação?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "uci-cancellations",
+      "dataset": "uci_online_retail",
+      "facts": [
+        {
+          "label": "3.836 faturas canceladas",
+          "patterns": [
+            "3[.,]836"
+          ]
+        },
+        {
+          "label": "linhas negativas -896.812,49",
+          "patterns": [
+            "896[.,]812"
+          ]
+        }
+      ],
+      "question": "Quantas faturas foram canceladas no UCI Online Retail e quanto somam as linhas negativas?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "uci-missing-customer",
+      "dataset": "uci_online_retail",
+      "facts": [
+        {
+          "label": "135.080 linhas sem CustomerID",
+          "patterns": [
+            "135[.,]080"
+          ]
+        },
+        {
+          "label": "24,93% sem CustomerID",
+          "patterns": [
+            "24[.,]93\\s*%"
+          ]
+        }
+      ],
+      "question": "Quantas linhas do UCI Online Retail estão sem CustomerID e qual o percentual?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "holdout-superstore-west",
+      "dataset": "superstore",
+      "facts": [
+        {
+          "label": "vendas West US$ 725.457,82",
+          "patterns": [
+            "725[.,]?457"
+          ]
+        },
+        {
+          "label": "lucro West US$ 108.418,45",
+          "patterns": [
+            "108[.,]?418"
+          ]
+        },
+        {
+          "label": "margem West 14,94%",
+          "patterns": [
+            "14[.,]94\\s*%"
+          ]
+        }
+      ],
+      "question": "Quais foram as vendas, o lucro e a margem da região West no Superstore?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "holdout-superstore-furniture",
+      "dataset": "superstore",
+      "facts": [
+        {
+          "label": "vendas Furniture US$ 741.999,80",
+          "patterns": [
+            "741[.,]?999"
+          ]
+        },
+        {
+          "label": "lucro Furniture US$ 18.451,27",
+          "patterns": [
+            "18[.,]?451"
+          ]
+        },
+        {
+          "label": "margem Furniture 2,49%",
+          "patterns": [
+            "2[.,]49\\s*%"
+          ]
+        }
+      ],
+      "question": "Quais foram as vendas, o lucro e a margem da categoria Furniture no Superstore?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "holdout-superstore-copiers",
+      "dataset": "superstore",
+      "facts": [
+        {
+          "label": "68 linhas Copiers",
+          "patterns": [
+            "\\b68\\b"
+          ]
+        },
+        {
+          "label": "vendas Copiers US$ 149.528,03",
+          "patterns": [
+            "149[.,]?528"
+          ]
+        },
+        {
+          "label": "lucro Copiers US$ 55.617,82",
+          "patterns": [
+            "55[.,]?617"
+          ]
+        }
+      ],
+      "question": "Quantas linhas, quais as vendas e qual o lucro da subcategoria Copiers no Superstore?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "holdout-superstore-discount-low",
+      "dataset": "superstore",
+      "facts": [
+        {
+          "label": "4.944 linhas desconto <20%",
+          "patterns": [
+            "4[.,]?944"
+          ]
+        },
+        {
+          "label": "lucro US$ 331.435,77",
+          "patterns": [
+            "331[.,]?435"
+          ]
+        }
+      ],
+      "question": "Qual o resultado das linhas com desconto menor que 20% no Superstore: quantas linhas e qual o lucro?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "holdout-olist-ma",
+      "dataset": "olist",
+      "facts": [
+        {
+          "label": "740 pedidos MA com itens",
+          "patterns": [
+            "\\b740\\b"
+          ]
+        },
+        {
+          "label": "frete MA 20,85%",
+          "patterns": [
+            "20[.,]85\\s*%"
+          ]
+        }
+      ],
+      "question": "Quantos pedidos de clientes do Maranhão (MA) há na Olist e quanto o frete representa de preço mais frete nesse estado?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "holdout-olist-moveis-sala",
+      "dataset": "olist",
+      "facts": [
+        {
+          "label": "503 itens moveis_sala",
+          "patterns": [
+            "\\b503\\b"
+          ]
+        },
+        {
+          "label": "frete moveis_sala 20,68%",
+          "patterns": [
+            "20[.,]68\\s*%"
+          ]
+        }
+      ],
+      "question": "Quantos itens da categoria moveis_sala há na Olist e quanto o frete representa de preço mais frete nessa categoria?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "holdout-olist-credit-card",
+      "dataset": "olist",
+      "facts": [
+        {
+          "label": "76.795 pagamentos cartão",
+          "patterns": [
+            "76[.,]?795"
+          ]
+        },
+        {
+          "label": "valor R$ 12.542.084,19",
+          "patterns": [
+            "12[.,]?542[.,]?084"
+          ]
+        },
+        {
+          "label": "média 3,51 parcelas",
+          "patterns": [
+            "3[.,]51"
+          ]
+        }
+      ],
+      "question": "Quantos pagamentos com cartão de crédito há na Olist, qual o valor total e qual a média de parcelas?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "holdout-olist-orders-canceled",
+      "dataset": "olist",
+      "facts": [
+        {
+          "label": "99.441 pedidos",
+          "patterns": [
+            "99[.,]?441"
+          ]
+        },
+        {
+          "label": "625 cancelados",
+          "patterns": [
+            "\\b625\\b"
+          ]
+        }
+      ],
+      "question": "Quantos pedidos há no total na Olist e quantos foram cancelados?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "holdout-uci-netherlands",
+      "dataset": "uci_online_retail",
+      "facts": [
+        {
+          "label": "2.359 linhas positivas Netherlands",
+          "patterns": [
+            "2[.,]?359"
+          ]
+        },
+        {
+          "label": "valor £ 285.446,34",
+          "patterns": [
+            "285[.,]?446"
+          ]
+        }
+      ],
+      "question": "Quantas linhas positivas de Netherlands há no UCI Online Retail e qual o valor total delas?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "holdout-uci-regency",
+      "dataset": "uci_online_retail",
+      "facts": [
+        {
+          "label": "quantidade 13.879",
+          "patterns": [
+            "13[.,]?879"
+          ]
+        },
+        {
+          "label": "valor £ 174.484,74",
+          "patterns": [
+            "174[.,]?484"
+          ]
+        }
+      ],
+      "question": "Qual a quantidade total vendida e o valor do produto REGENCY CAKESTAND 3 TIER no UCI Online Retail?",
+      "requires_sources": true
+    },
+    {
+      "case_id": "holdout-cloudwalk-non-chargeback",
+      "dataset": "cloudwalk",
+      "facts": [
+        {
+          "label": "2.808 sem chargeback",
+          "patterns": [
+            "2[.,]?808"
+          ]
+        },
+        {
+          "label": "87,78% sem chargeback",
+          "patterns": [
+            "87[.,]78\\s*%"
+          ]
+        }
+      ],
+      "question": "Quantas transações do CloudWalk não tiveram chargeback e qual o percentual delas sobre o total?",
+      "requires_sources": true
+    }
+  ],
+  "dataset_version": "answer-quality-v2",
+  "metric": {
+    "definition": "Média das notas por caso. Nota do caso = fatos esperados encontrados / fatos esperados; resposta sem fontes vale metade. Sem amostras avaliadas o veredito é insufficient_data — qualidade nunca é declarada sem medição.",
+    "implementation": "src/quality/answer_evaluation.py + src/quality/quality_gate.py",
+    "name": "mean_case_score",
+    "repeatable": true,
+    "verdicts": [
+      "insufficient_data",
+      "below_target",
+      "meets_target"
+    ]
+  },
+  "promotion": {
+    "caveat": "Os fatos do holdout estavam nos resumos já indexados (recortes/perguntas novos); mede generalização sobre o índice atual, não dado nunca indexado. Caso fraco mantido: holdout-olist-credit-card zerou por retrieval, sem número inventado.",
+    "combined_cases": 22,
+    "combined_score_2026_12_19": 0.8788,
+    "from": [
+      "answer-quality-v1 (11 casos, rodada 2026-12-19-dia, 0,8485)",
+      "answer-quality-holdout-2026-12-19 (11 casos congelados antes da rodada, 0,9091)"
+    ],
+    "holdout_frozen_sha256": "70b20bf5714cfe761dcc483af7dba482a9bc3999903d206b7453047bfb09a807",
+    "promoted_by": "Vagner (decisão do dono)",
+    "promoted_on": "2026-12-19"
+  },
+  "purpose": "Conjunto oficial de qualidade do Pergunta aí a partir de 2026-12-19: os 11 casos do answer-quality-v1 (ajuste, 0,8485) mais os 11 casos do holdout congelado em 2026-12-19 (0,9091), promovidos a oficial por decisão do Vagner. Nenhum caso removido, alvo inalterado. Score combinado das rodadas de 2026-12-19 no Moto G7: 0,8788 (22 casos). Próximas rodadas oficiais rodam os 22 casos; um novo holdout futuro deve usar casos ainda não vistos.",
+  "registered_on": "2026-12-19",
+  "registered_target": {
+    "approved_by_owner": true,
+    "change_log": [
+      {
+        "approved_on": "2026-12-14",
+        "minimum": 0.8,
+        "note": "Alvo 0,80 aprovado pelo Vagner."
+      },
+      {
+        "approved_on": "2026-12-19",
+        "minimum": 0.8,
+        "note": "Alvo mantido em 0,80 na promoção do holdout a oficial (v2, 22 casos), decisão do Vagner."
+      }
+    ],
+    "minimum": 0.8,
+    "note": "Alvo minimo 0,80 aprovado pelo Vagner em 2026-12-14. Rebaixar exige motivo registrado + aprovacao (change_target).",
+    "status": "approved"
+  },
+  "sources": {
+    "cloudwalk": {
+      "name": "CloudWalk chargeback case (dataset público do case de portfólio)",
+      "verified": "3.199 transações CNP, 391 chargebacks, taxa de 12,22% — números verificados no case do portfólio (issue #216)."
+    },
+    "olist": {
+      "license": "CC BY-NC-SA 4.0",
+      "name": "Olist Brazilian E-Commerce Public Dataset",
+      "note": "Uso interno não comercial. Aqui entram só agregados esperados (respostas), não o dataset. Rodadas comerciais devem preferir fontes com licença compatível.",
+      "orders": 99441,
+      "verified_on": "2026-12-13",
+      "zip_sha256": "967e41e04fc306fe604e2a693f488995a8b41e5047418f8a5c8e4abd6deca784"
+    },
+    "superstore": {
+      "name": "Sample Superstore (dados de ensino)",
+      "note": "Agregados calculados e conferidos no servidor de laboratório em 2026-12-13.",
+      "rows": 9994,
+      "sha256": "af443ca30d732c886f7a1d603f9492f98e9a88c268d47cbc146fe758b1f5d65d",
+      "verified_on": "2026-12-13"
+    },
+    "uci_online_retail": {
+      "doi": "10.24432/C5BW33",
+      "license": "CC BY 4.0",
+      "name": "UCI Online Retail (Chen 2015)",
+      "rows": 541909,
+      "sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+      "verified_on": "2026-12-13"
+    }
+  }
+}

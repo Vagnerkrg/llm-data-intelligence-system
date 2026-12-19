@@ -1,12 +1,11 @@
 """Versioned answer-quality dataset (issue #242).
 
 Loads the registered question/expected-answer set
-(``data/quality/answer_quality_v1.json``): public, checkable datasets
+(``data/quality/answer_quality_v2.json``): public, checkable datasets
 plus business cases, the repeatable metric definition, and the
-registered minimum target. The target ships as
-``pending_owner_approval`` -- it is a recorded proposal, never an
-approval invented in code; the quality gate blocks ``meets_target``
-until the owner approves it. Stdlib-only and provider-neutral.
+registered minimum target. The official set is v2 (22 cases: the 11 v1 tuning cases plus the
+11 holdout cases frozen on 2026-12-19 and promoted to official by
+the owner that day; target unchanged at 0.80, no case removed). Stdlib-only and provider-neutral.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ from src.quality.answer_evaluation import EvalCase, ExpectedFact
 from src.quality.quality_gate import QualityTarget
 
 DEFAULT_DATASET_PATH = (
-    Path(__file__).resolve().parents[2] / "data" / "quality" / "answer_quality_v1.json"
+    Path(__file__).resolve().parents[2] / "data" / "quality" / "answer_quality_v2.json"
 )
 
 

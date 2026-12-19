@@ -48,14 +48,29 @@ GOLDEN = {
         "135.080 linhas sem CustomerID (24,93%).",
         ["Online Retail.xlsx"],
     ),
+    # Holdout cases promoted to official in v2 (2026-12-19).
+    "holdout-superstore-west": ("Vendas US$ 725.457,82, lucro US$ 108.418,45, margem 14,94%.", ["superstore.csv"]),
+    "holdout-superstore-furniture": ("Vendas US$ 741.999,80, lucro US$ 18.451,27, margem 2,49%.", ["superstore.csv"]),
+    "holdout-superstore-copiers": ("68 linhas, vendas US$ 149.528,03, lucro US$ 55.617,82.", ["superstore.csv"]),
+    "holdout-superstore-discount-low": ("4.944 linhas, lucro US$ 331.435,77.", ["superstore.csv"]),
+    "holdout-olist-ma": ("740 pedidos, frete 20,85%.", ["olist_items.csv"]),
+    "holdout-olist-moveis-sala": ("503 itens, frete 20,68%.", ["olist_items.csv"]),
+    "holdout-olist-credit-card": ("76.795 pagamentos, R$ 12.542.084,19, média 3,51 parcelas.", ["olist_payments.csv"]),
+    "holdout-olist-orders-canceled": ("99.441 pedidos, 625 cancelados.", ["olist_orders.csv"]),
+    "holdout-uci-netherlands": ("2.359 linhas, £ 285.446,34.", ["Online Retail.xlsx"]),
+    "holdout-uci-regency": ("13.879 unidades, £ 174.484,74.", ["Online Retail.xlsx"]),
+    "holdout-cloudwalk-non-chargeback": ("2.808 sem chargeback, 87,78%.", ["cloudwalk.csv"]),
 }
 
 
 def test_dataset_loads_versioned_with_provenance():
     ds = load_dataset()
-    assert ds.version == "answer-quality-v1"
-    assert len(ds.cases) == 11
-    assert len({c.case_id for c in ds.cases}) == 11
+    assert ds.version == "answer-quality-v2"
+    assert len(ds.cases) == 22
+    assert len({c.case_id for c in ds.cases}) == 22
+    # v1 tuning cases and promoted holdout cases are all present.
+    ids = {c.case_id for c in ds.cases}
+    assert "superstore-totals" in ids and "holdout-olist-credit-card" in ids
     assert all(c.facts and c.requires_sources for c in ds.cases)
     # Provenance/license recorded per source dataset.
     assert ds.sources["uci_online_retail"]["license"] == "CC BY 4.0"
@@ -74,7 +89,7 @@ def test_registered_target_is_approved_by_owner():
 def test_golden_answers_score_full_with_approved_target():
     ds = load_dataset()
     round_ = run_round("fixture", ds.version, ds.cases, GOLDEN, target=ds.target)
-    assert round_.samples == 11
+    assert round_.samples == 22
     assert round_.mean_score == 1.0
     assert round_.report["verdict"] == "meets_target"
 
@@ -111,7 +126,7 @@ def test_answers_without_sources_are_penalized_in_dataset_cases():
 
 def _write_dataset(tmp_path, mutate):
     raw = json.loads(
-        (Path(__file__).resolve().parents[2] / "data/quality/answer_quality_v1.json")
+        (Path(__file__).resolve().parents[2] / "data/quality/answer_quality_v2.json")
         .read_text(encoding="utf-8")
     )
     mutate(raw)
@@ -159,8 +174,8 @@ def test_runner_reports_and_exit_codes(tmp_path, capsys):
     )
     assert code == 0
     report = json.loads(out.read_text(encoding="utf-8"))
-    assert report["dataset_version"] == "answer-quality-v1"
-    assert report["coverage"] == "11/11"
+    assert report["dataset_version"] == "answer-quality-v2"
+    assert report["coverage"] == "22/22"
     assert report["mean_score"] == 1.0
     assert report["target_status"] == "approved"
     capsys.readouterr()
