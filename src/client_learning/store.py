@@ -245,6 +245,63 @@ class ClientLearningStore:
             return {"recorded": True, "theme": theme,
                     "count": entry["count"]}
 
+    # -- ligacao ao /ask (gaps #346) ------------------------------------
+    def enrich_question(self, account, context, question):
+        """Expande a pergunta com o que ESTA conta/contexto ensinou.
+
+        Sinonimos, codigos e significados de coluna aprendidos viram um
+        glossario anexado a pergunta original (nunca substituem o texto
+        do cliente). Sem consentimento, ou termo desconhecido, a
+        pergunta volta intacta. Base de outra conta/contexto nunca e
+        consultada: o arquivo e o desta (conta, contexto) apenas.
+        """
+        if not str(question).strip():
+            raise ValueError("pergunta invalida")
+        with _lock:
+            profile = self._load(account, context)
+        original = str(question)
+        if not profile["consent"]:
+            return {"question": original, "applied": [],
+                    "consent": False}
+        normalized = _norm(original)
+        candidates = []
+        for key, value in profile["synonyms"].items():
+            candidates.append(("synonym", key, str(value)))
+        for key, value in profile["codes"].items():
+            candidates.append(("code", _norm(key), str(value)))
+        for key, info in profile["columns"].items():
+            meaning = (info or {}).get("meaning")
+            if meaning:
+                candidates.append(("column", _norm(key), str(meaning)))
+        applied = []
+        seen = set()
+        # Termos mais longos primeiro: "leite integral" vence "leite".
+        for kind, key, value in sorted(
+                candidates, key=lambda c: len(c[1]), reverse=True):
+            if not key or (kind, key) in seen:
+                continue
+            if not re.search(
+                    r"(?<!\w)" + re.escape(key) + r"(?!\w)", normalized):
+                continue
+            if _norm(value) in normalized:
+                continue  # cliente ja escreveu o significado
+            seen.add((kind, key))
+            applied.append({"kind": kind, "key": key, "value": value})
+            if len(applied) >= 10:
+                break
+        if not applied:
+            return {"question": original, "applied": [],
+                    "consent": True}
+        glossary = "; ".join(
+            f"{a['key']} = {a['value']}" for a in applied)
+        return {
+            "question": (
+                f"{original}\n\n[contexto aprendido desta conta: "
+                f"{glossary}]"),
+            "applied": applied,
+            "consent": True,
+        }
+
     # -- leitura --------------------------------------------------------
     def profile(self, account, context):
         with _lock:
