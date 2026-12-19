@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--answers", required=True, help="answers JSON file")
     parser.add_argument("--round-id", required=True, help="round identifier, e.g. 2026-12-14-r1")
-    parser.add_argument("--dataset", default=None, help="dataset JSON (default: registered v1)")
+    parser.add_argument("--dataset", default=None, help="dataset JSON (default: registered official v2)")
     parser.add_argument("--previous", default=None, help="previous round report JSON")
     parser.add_argument("--out", default=None, help="also write the report to this file")
     args = parser.parse_args(argv)

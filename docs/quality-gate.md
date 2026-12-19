@@ -62,3 +62,30 @@ python scripts/quality_round.py --answers answers.json \
 - Nenhum alvo final inventado: o valor mínimo é decisão do Vagner.
 - Nenhum custo, conta ou segredo envolvido; o runner não chama provider
   nem lê segredos.
+
+## Conjunto oficial v2 — holdout promovido (2026-12-19)
+
+- Decisão do Vagner em 2026-12-19: o holdout vira oficial. O conjunto
+  oficial passa a ser `data/quality/answer_quality_v2.json`
+  (`answer-quality-v2`), padrão de `src/quality/dataset.py` e de
+  `scripts/quality_round.py`: **22 casos** = 11 do v1 (ajuste) + 11 do
+  holdout congelado antes da rodada de 2026-12-19. Nenhum caso
+  removido, alvo mantido em **0,80** aprovado.
+- Rodadas medidas no Moto G7 em 2026-12-19 (rota autenticada, com
+  fontes): v1 **0,8485** (11/11) e holdout **0,9091** (11/11, 10 casos
+  em 1,0). Score combinado oficial v2 dessas rodadas: **0,8788**
+  (22 casos), acima do alvo.
+- Caso fraco mantido no conjunto, sem maquiagem:
+  `holdout-olist-credit-card` zerou (documento de pagamento no índice
+  fora do contexto; o modelo disse que não encontrou em vez de
+  inventar número) — próximo alvo de retrieval, em rodada nova
+  declarada.
+- Ressalva de desenho: os fatos do holdout estavam nos resumos já
+  indexados (recortes e perguntas novos), então ele mede
+  generalização sobre o índice atual, não sobre dado nunca indexado.
+  Um próximo holdout deve usar casos ainda não vistos — depois da
+  promoção, estes 22 são o conjunto de regressão oficial, não mais
+  holdout.
+- O arquivo v1 permanece no repo como histórico; rodadas antigas
+  continuam comparáveis entre si. Regressão oficial daqui em diante é
+  v2 contra v2.
