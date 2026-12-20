@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Pergunta aí — inteligência dos seus dados nas suas mãos.">
+  <meta name="theme-color" content="#0b1f3a">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/branding/app/favicon-32.png">
+  <link rel="apple-touch-icon" href="/assets/branding/app/apple-touch-180.png">
+  <title>Pergunta aí — entrar e perguntar</title>
+  <link rel="stylesheet" href="pergunta.css">
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <header class="topo">
+    <p class="marca"><span class="simbolo" aria-hidden="true">?</span>
+      Pergunta <span class="destaque">aí</span></p>
+    <p class="slogan">Inteligência dos seus dados nas suas mãos</p>
+    <p id="sessao-info" role="status"></p>
+    <button id="sair" type="button" hidden>Sair</button>
+  </header>
+
+  <main id="conteudo">
+    <p id="aviso" role="status" aria-live="polite"></p>
+    <p id="erro" role="alert" hidden></p>
+
+    <section id="area-auth" aria-labelledby="titulo-auth">
+      <h1 id="titulo-auth">Sua conta</h1>
+      <div class="abas" role="tablist" aria-label="Acesso">
+        <button role="tab" data-aba="entrar" aria-selected="true">Entrar</button>
+        <button role="tab" data-aba="cadastrar" aria-selected="false">Cadastrar</button>
+        <button role="tab" data-aba="recuperar" aria-selected="false">Recuperar senha</button>
+        <button role="tab" data-aba="verificar" aria-selected="false">Verificar e-mail</button>
+      </div>
+
+      <form id="form-entrar">
+        <label>E-mail <input name="email" type="email" required autocomplete="email"></label>
+        <label>Senha <input name="password" type="password" required autocomplete="current-password"></label>
+        <button type="submit">Entrar</button>
+      </form>
+
+      <form id="form-cadastrar" hidden>
+        <label>Conta <input name="account" required autocomplete="organization"></label>
+        <label>E-mail <input name="email" type="email" required autocomplete="email"></label>
+        <label>Senha (mínimo 10 caracteres)
+          <input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+        <label>Código da conta (se foi fornecido)
+          <input name="account_key" type="password" autocomplete="off"></label>
+        <button type="submit">Criar conta</button>
+      </form>
+
+      <form id="form-recuperar" hidden>
+        <label>E-mail <input name="email" type="email" required autocomplete="email"></label>
+        <button type="submit">Solicitar recuperação</button>
+        <label>Código recebido <input name="token" autocomplete="one-time-code"></label>
+        <label>Nova senha <input name="new_password" type="password" minlength="10" autocomplete="new-password"></label>
+        <button type="button" id="confirmar-recuperacao">Trocar a senha</button>
+      </form>
+
+      <form id="form-verificar" hidden>
+        <label>E-mail <input name="email" type="email" required autocomplete="email"></label>
+        <button type="submit">Solicitar verificação</button>
+        <label>Código recebido <input name="token" autocomplete="one-time-code"></label>
+        <button type="button" id="confirmar-verificacao">Confirmar e-mail</button>
+      </form>
+    </section>
+
+    <section id="area-dados" aria-labelledby="titulo-dados" hidden>
+      <h2 id="titulo-dados">Sua planilha</h2>
+      <form id="form-upload">
+        <label>Contexto
+          <select name="context">
+            <option value="personal">Pessoal</option>
+            <option value="corporate">Corporativo</option>
+          </select></label>
+        <label>Arquivo CSV ou XLSX (até 5 MB)
+          <input name="arquivo" type="file" accept=".csv,.xlsx" required></label>
+        <label class="check"><input name="learn" type="checkbox">
+          Permitir aprendizado isolado desta conta (perfil da planilha,
+          sem misturar com outros clientes)</label>
+        <button type="submit">Enviar planilha</button>
+      </form>
+      <p id="resumo-upload" role="status"></p>
+      <ul id="lista-datasets"></ul>
+
+      <h2>Pergunte aos seus dados</h2>
+      <form id="form-pergunta">
+        <label>Pergunta
+          <input name="question" required
+                 placeholder="Ex.: qual o total de valor por categoria?"></label>
+        <button type="submit">Perguntar</button>
+      </form>
+      <article id="resposta" hidden>
+        <h3>Resposta</h3>
+        <p id="resposta-texto"></p>
+        <h4>Fontes</h4>
+        <ul id="resposta-fontes"></ul>
+      </article>
+    </section>
+  </main>
+  <script src="pergunta.js" defer></script>
+</body>
+</html>
