@@ -831,3 +831,14 @@ def get_client_learning_store() -> "ClientLearningStore":
     from src.client_learning.store import ClientLearningStore
 
     return ClientLearningStore()
+
+
+def get_user_auth_store() -> "UserAuthStore":
+    """Usuarios/sessoes do cadastro/login (gaps #346).
+
+    JSON atomico local sob LLM_USER_AUTH_DIR
+    (padrao data/user-auth); instancia unica por enquanto.
+    """
+    from src.user_auth.store import UserAuthStore
+
+    return UserAuthStore()
