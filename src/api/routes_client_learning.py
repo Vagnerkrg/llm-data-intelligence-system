@@ -8,25 +8,28 @@ configurado, cada conta exige a propria chave.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from src.api.auth import (
-    require_account_key,
-    require_execute_scope,
-    verify_api_key,
+    require_account_key_or_session,
+    require_execute_scope_or_session,
+    verify_api_key_or_session,
 )
 from src.api.dependencies import get_client_learning_store
-from src.api.rate_limit import check_rate_limit
+from src.api.rate_limit import check_rate_limit_or_session
 from src.client_learning.store import ClientLearningStore
 
 router = APIRouter()
-_READ = [Depends(verify_api_key), Depends(check_rate_limit)]
-_WRITE = [Depends(require_execute_scope), Depends(check_rate_limit)]
+_READ = [Depends(verify_api_key_or_session),
+         Depends(check_rate_limit_or_session)]
+_WRITE = [Depends(require_execute_scope_or_session),
+          Depends(check_rate_limit_or_session)]
 
 
 def _guard(account: str, header_account: str | None,
-           presented_key: str | None = None) -> None:
+           presented_key: str | None = None,
+           request: Request | None = None) -> None:
     if not header_account or header_account != account:
         raise HTTPException(
             status_code=403,
@@ -35,7 +38,7 @@ def _guard(account: str, header_account: str | None,
         )
     # Gaps #346: com chaves por conta configuradas, so a chave da
     # propria conta acessa a base isolada (global nao cruza contas).
-    require_account_key(account, presented_key)
+    require_account_key_or_session(account, presented_key, request)
 
 
 def _call(fn):
@@ -72,12 +75,12 @@ class QuestionBody(BaseModel):
 @router.post(
     "/api/v1/client-learning/{account}/{context}/consent",
     dependencies=_WRITE)
-def consent(account: str, context: str, body: ConsentBody,
+def consent(account: str, context: str, body: ConsentBody, request: Request,
             x_account_id: str | None = Header(default=None),
             x_api_key: str | None = Header(default=None),
             store: ClientLearningStore = Depends(
                 get_client_learning_store)):
-    _guard(account, x_account_id, x_api_key)
+    _guard(account, x_account_id, x_api_key, request)
     return _call(lambda: store.set_consent(
         account, context, body.enabled, erase=body.erase))
 
@@ -85,12 +88,12 @@ def consent(account: str, context: str, body: ConsentBody,
 @router.post(
     "/api/v1/client-learning/{account}/{context}/spreadsheets",
     dependencies=_WRITE)
-def ingest(account: str, context: str, body: SpreadsheetBody,
+def ingest(account: str, context: str, body: SpreadsheetBody, request: Request,
            x_account_id: str | None = Header(default=None),
             x_api_key: str | None = Header(default=None),
            store: ClientLearningStore = Depends(
                get_client_learning_store)):
-    _guard(account, x_account_id, x_api_key)
+    _guard(account, x_account_id, x_api_key, request)
     return _call(lambda: store.ingest_spreadsheet(
         account, context, body.source, body.rows,
         category_map=body.category_map))
@@ -99,12 +102,12 @@ def ingest(account: str, context: str, body: SpreadsheetBody,
 @router.post(
     "/api/v1/client-learning/{account}/{context}/teach",
     dependencies=_WRITE)
-def teach(account: str, context: str, body: TeachBody,
+def teach(account: str, context: str, body: TeachBody, request: Request,
           x_account_id: str | None = Header(default=None),
             x_api_key: str | None = Header(default=None),
           store: ClientLearningStore = Depends(
               get_client_learning_store)):
-    _guard(account, x_account_id, x_api_key)
+    _guard(account, x_account_id, x_api_key, request)
     return _call(lambda: store.teach(
         account, context, body.kind, body.key, body.value))
 
@@ -112,12 +115,12 @@ def teach(account: str, context: str, body: TeachBody,
 @router.post(
     "/api/v1/client-learning/{account}/{context}/questions",
     dependencies=_WRITE)
-def question(account: str, context: str, body: QuestionBody,
+def question(account: str, context: str, body: QuestionBody, request: Request,
              x_account_id: str | None = Header(default=None),
             x_api_key: str | None = Header(default=None),
              store: ClientLearningStore = Depends(
                  get_client_learning_store)):
-    _guard(account, x_account_id, x_api_key)
+    _guard(account, x_account_id, x_api_key, request)
     return _call(lambda: store.record_question(
         account, context, body.question))
 
@@ -125,22 +128,22 @@ def question(account: str, context: str, body: QuestionBody,
 @router.get(
     "/api/v1/client-learning/{account}/{context}/profile",
     dependencies=_READ)
-def profile(account: str, context: str,
+def profile(account: str, context: str, request: Request,
             x_account_id: str | None = Header(default=None),
             x_api_key: str | None = Header(default=None),
             store: ClientLearningStore = Depends(
                 get_client_learning_store)):
-    _guard(account, x_account_id, x_api_key)
+    _guard(account, x_account_id, x_api_key, request)
     return _call(lambda: store.profile(account, context))
 
 
 @router.get(
     "/api/v1/client-learning/{account}/{context}/resolve",
     dependencies=_READ)
-def resolve(account: str, context: str, term: str,
+def resolve(account: str, context: str, term: str, request: Request,
             x_account_id: str | None = Header(default=None),
             x_api_key: str | None = Header(default=None),
             store: ClientLearningStore = Depends(
                 get_client_learning_store)):
-    _guard(account, x_account_id, x_api_key)
+    _guard(account, x_account_id, x_api_key, request)
     return _call(lambda: store.resolve(account, context, term))

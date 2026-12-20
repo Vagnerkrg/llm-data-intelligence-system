@@ -10,6 +10,7 @@ from src.api.app import app
 from src.api.auth import (
     ApiKey,
     verify_api_key,
+    verify_api_key_or_session,
 )
 from src.observability.domain.enums import (
     ErrorSeverity,
@@ -24,6 +25,10 @@ from src.observability.services.execution_trace import (
 # V1.30 (#171): the real app requires an API key on /api/v1/*; the
 # integration tests authenticate through a dependency override.
 app.dependency_overrides[verify_api_key] = lambda: ApiKey(
+    scope="execute",
+)
+# Gaps #346: /api/v1/ask aceita chave ou sessao.
+app.dependency_overrides[verify_api_key_or_session] = lambda: ApiKey(
     scope="execute",
 )
 

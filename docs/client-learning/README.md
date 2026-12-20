@@ -37,3 +37,10 @@ aprendizado isolado e `/api/v1/ask` com `X-Account-Id` exigem a
 chave da própria conta; chave global/readonly/de outra conta recebe
 403. Sem a variável, vale o modo legado de chave única
 (single-tenant/dev). Valor malformado falha fechado (503).
+
+## Cadastro/login com sessão (gaps #346)
+
+Usuário cadastrado na conta pode acessar a própria base e o
+`/api/v1/ask` com a sessão (cookie HttpOnly), sem chave de API;
+sessão de outra conta recebe 403. Detalhes, cadastro fechado por
+padrão e limites: `docs/user-auth/README.md`.

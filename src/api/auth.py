@@ -45,6 +45,8 @@ API_KEY_HEADER_NAME = "X-API-Key"
 API_KEY_ENV_VAR = "LLM_API_KEY"
 READONLY_API_KEY_ENV_VAR = "LLM_API_KEY_READONLY"
 ACCOUNT_KEYS_ENV_VAR = "LLM_ACCOUNT_API_KEYS"
+SESSION_COOKIE_NAME = "pa_session"
+SESSION_HEADER_NAME = "X-Session-Token"
 
 
 @dataclass(frozen=True)
@@ -124,6 +126,59 @@ def require_account_key(account: str, presented_key: str | None) -> None:
                 "message": "The API key does not belong to this account.",
             },
         )
+
+
+def session_token_from_request(request: Request | None) -> str | None:
+    """Token de sessao do cookie HttpOnly ou do header (apps)."""
+    if request is None:
+        return None
+    return (request.cookies.get(SESSION_COOKIE_NAME)
+            or request.headers.get(SESSION_HEADER_NAME))
+
+
+def session_user_from_request(request: Request | None) -> dict | None:
+    """Usuario da sessao valida, ou None. Falha fechado (503) se o
+    armazenamento de usuarios estiver indisponivel/malformado."""
+    token = session_token_from_request(request)
+    if not token:
+        return None
+    from src.user_auth.store import AuthStoreUnavailable, UserAuthStore
+
+    try:
+        return UserAuthStore().session_user(token)
+    except AuthStoreUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "SERVICE_UNAVAILABLE",
+                "message": "User authentication is unavailable.",
+            },
+        ) from None
+
+
+def require_account_key_or_session(
+        account: str, presented_key: str | None,
+        request: Request | None = None) -> None:
+    """Conta declarada: sessao da propria conta OU chave da conta.
+
+    Gaps #346: sessao valida de outra conta recebe 403 (nunca cruza
+    contas); sem sessao, vale exatamente a regra do #368
+    (require_account_key, incluindo o modo legado sem chaves por
+    conta). Sessao invalida/expirada nao autoriza nada.
+    """
+    user = session_user_from_request(request)
+    if user is not None:
+        if user.get("account") != account:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "error": "FORBIDDEN",
+                    "message": "The session does not belong to "
+                               "this account.",
+                },
+            )
+        return
+    require_account_key(account, presented_key)
 
 
 def verify_api_key(
@@ -261,4 +316,54 @@ def require_execute_scope(
             },
         )
 
+    return api_key
+
+
+def verify_api_key_or_session(
+    presented_key: str | None = Depends(api_key_header),
+    request: Request = None,
+) -> ApiKey:
+    """Chave de API valida OU sessao de usuario valida.
+
+    Usado apenas nas rotas de produto do cliente (aprendizado
+    isolado e /api/v1/ask); as demais rotas seguem exigindo chave
+    de API. Sessao concede escopo execute somente nessas rotas e
+    o cruzamento de conta continua barrado por
+    require_account_key_or_session.
+    """
+    user = session_user_from_request(request)
+    if user is not None:
+        log_security_event(
+            event=EVENT_AUTH_SUCCESS,
+            outcome="allowed",
+            request=request,
+            key_id=f"session:{user.get('account')}",
+            key_present=True,
+        )
+        return ApiKey(scope="execute",
+                      key_id=f"session:{user.get('account')}")
+    return verify_api_key(presented_key=presented_key, request=request)
+
+
+def require_execute_scope_or_session(
+    api_key: ApiKey = Depends(verify_api_key_or_session),
+    request: Request = None,
+) -> ApiKey:
+    """Escopo execute via chave ou sessao (rotas do cliente)."""
+    if api_key.scope != "execute":
+        log_security_event(
+            event=EVENT_AUTHZ_INSUFFICIENT_SCOPE,
+            outcome="denied",
+            request=request,
+            key_id=api_key.key_id,
+            key_present=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": "FORBIDDEN",
+                "message": "The API key does not have permission "
+                           "to perform this operation.",
+            },
+        )
     return api_key

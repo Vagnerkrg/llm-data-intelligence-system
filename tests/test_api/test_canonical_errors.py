@@ -15,6 +15,7 @@ from src.api.app import app
 from src.api.auth import (
     API_KEY_ENV_VAR,
     verify_api_key,
+    verify_api_key_or_session,
 )
 from src.api.dependencies import get_execution_trace_service
 from src.core.exceptions import ApplicationException
@@ -38,20 +39,20 @@ def real_auth(
         TEST_API_KEY,
     )
 
-    saved_override = app.dependency_overrides.pop(
-        verify_api_key,
-        None,
-    )
+    # Gaps #346: /api/v1/ask aceita chave ou sessao; remover os
+    # overrides das duas identidades para testar a cadeia real.
+    saved_overrides = {
+        dep: app.dependency_overrides.pop(dep, None)
+        for dep in (verify_api_key, verify_api_key_or_session)
+    }
 
     yield
 
-    if saved_override is not None:
-        app.dependency_overrides[verify_api_key] = saved_override
-    else:
-        app.dependency_overrides.pop(
-            verify_api_key,
-            None,
-        )
+    for dep, saved_override in saved_overrides.items():
+        if saved_override is not None:
+            app.dependency_overrides[dep] = saved_override
+        else:
+            app.dependency_overrides.pop(dep, None)
 
 
 def _assert_canonical_error(

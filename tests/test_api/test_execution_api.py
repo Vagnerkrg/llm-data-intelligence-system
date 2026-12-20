@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from src.api.auth import (
     ApiKey,
     verify_api_key,
+    verify_api_key_or_session,
 )
 from src.api.dependencies import (
     get_execution_service,
@@ -97,6 +98,11 @@ def build_client(
 
     # V1.30 (#171): isolated apps authenticate via dependency override.
     app.dependency_overrides[verify_api_key] = lambda: ApiKey(
+        scope="execute",
+    )
+    # Gaps #346: /api/v1/ask aceita chave ou sessao; o override
+    # precisa cobrir as duas identidades de dependencia.
+    app.dependency_overrides[verify_api_key_or_session] = lambda: ApiKey(
         scope="execute",
     )
 

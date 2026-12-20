@@ -125,6 +125,7 @@ from src.api.routes_client_learning import (
     router as client_learning_router,
 )
 from src.api.routes_screens import router as screens_router
+from src.api.routes_user_auth import router as user_auth_router
 from src.api.security_headers import SecurityHeadersMiddleware
 from src.input_security.middleware import InputSecurityMiddleware
 from src.core.exceptions import ApplicationException
@@ -593,6 +594,11 @@ app.include_router(
 # conta/contexto, consentimento explicito, sem misturar clientes).
 app.include_router(
     client_learning_router,
+)
+
+# Gaps #346: cadastro/login/logout com sessao por usuario.
+app.include_router(
+    user_auth_router,
 )
 
 # Gaps #346 / #257: telas reais servidas em /app e artes oficiais

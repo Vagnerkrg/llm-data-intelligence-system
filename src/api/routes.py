@@ -5,15 +5,20 @@ from fastapi import (
     Depends,
     Header,
     HTTPException,
+    Request,
     status,
 )
 
 from src.api.auth import (
-    require_account_key,
+    require_account_key_or_session,
     require_execute_scope,
+    require_execute_scope_or_session,
     verify_api_key,
 )
-from src.api.rate_limit import check_rate_limit
+from src.api.rate_limit import (
+    check_rate_limit,
+    check_rate_limit_or_session,
+)
 from src.api.dependencies import (
     get_client_learning_store,
     get_cognitive_state_service,
@@ -97,10 +102,10 @@ def ask_question(
     response_model=ExecutionResponse,
     dependencies=[
         Depends(
-            require_execute_scope,
+            require_execute_scope_or_session,
         ),
         Depends(
-            check_rate_limit,
+            check_rate_limit_or_session,
         ),
     ],
     responses={
@@ -134,6 +139,7 @@ def ask_question(
     tags=["execution"],
 )
 def execute(
+    http_request: Request,
     request: CreateExecutionRequest,
     service: ExecutionApplicationService = Depends(
         get_execution_service,
@@ -170,7 +176,8 @@ def execute(
         return service.execute(request)
     # Gaps #346: conta declarada exige a chave da propria conta
     # (quando chaves por conta estao configuradas).
-    require_account_key(x_account_id, x_api_key)
+    require_account_key_or_session(x_account_id, x_api_key,
+                                   http_request)
     try:
         enriched = learning_store.enrich_question(
             x_account_id, x_client_context, request.query)
