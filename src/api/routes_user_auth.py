@@ -104,6 +104,12 @@ def _cookie_secure(request: Request) -> bool:
     raise _unavailable()
 
 
+def reset_login_attempts() -> None:
+    """Limpa os contadores de login (testes hermeticos)."""
+    with _login_lock:
+        _login_attempts.clear()
+
+
 def _check_login_rate(request: Request, email: str) -> None:
     client = request.client.host if request.client else "unknown"
     key = f"{client}\x00{(email or '').strip().lower()}"

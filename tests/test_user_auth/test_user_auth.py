@@ -23,6 +23,7 @@ from src.api.dependencies import (  # noqa: E402
     get_execution_service,
     get_user_auth_store,
 )
+from src.api.routes_user_auth import reset_login_attempts  # noqa: E402
 from src.client_learning.store import ClientLearningStore  # noqa: E402
 from src.user_auth.store import UserAuthStore  # noqa: E402
 from tests.test_client_learning.test_ask_wiring import (  # noqa: E402
@@ -36,6 +37,7 @@ ENV_KEYS = (
     "LLM_USER_AUTH_DIR", "LLM_USER_AUTH_PBKDF2_ITERATIONS",
     "LLM_SESSION_TTL_SECONDS", "LLM_ALLOW_OPEN_REGISTRATION",
     "LLM_SESSION_COOKIE_SECURE",
+    "LLM_API_KEY_RATE_LIMIT_PER_MINUTE",
 )
 
 
@@ -51,6 +53,7 @@ class TestUserAuth(unittest.TestCase):
         os.environ.pop("LLM_ALLOW_OPEN_REGISTRATION", None)
         os.environ.pop("LLM_SESSION_COOKIE_SECURE", None)
         os.environ.pop("LLM_SESSION_TTL_SECONDS", None)
+        os.environ.pop("LLM_API_KEY_RATE_LIMIT_PER_MINUTE", None)
         self._overrides = dict(app.dependency_overrides)
         app.dependency_overrides.clear()
         self.auth_store = UserAuthStore(root=self.tmp.name)
@@ -64,6 +67,7 @@ class TestUserAuth(unittest.TestCase):
             lambda: self.learning)
         app.dependency_overrides[get_execution_service] = (
             lambda: FakeExecutionService())
+        reset_login_attempts()
         self.client = TestClient(app)
 
     def tearDown(self):
