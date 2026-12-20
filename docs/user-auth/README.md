@@ -43,6 +43,25 @@ legado sem `LLM_ACCOUNT_API_KEYS`).
   nenhum token é emitido (fail-closed) e a resposta continua
   genérica. Token nunca aparece em resposta ou log; falha de
   entrega invalida o token emitido.
+- `POST /api/v1/auth/email-verification/request` `{email}` —
+  verificação de e-mail com resposta genérica idêntica (202)
+  exista ou não o e-mail, já verificado ou não, com limite
+  básico por (IP, e-mail). O token opaco só sai pelo canal de
+  entrega configurado no servidor (callback registrado em
+  código + `LLM_EMAIL_VERIFICATION_DELIVERY_ENABLED=1`); sem
+  canal aprovado, nenhum token é emitido (fail-closed) e a
+  resposta continua genérica. Falha de entrega invalida o
+  token. Cadastro, login e `/me` expõem `email_verified`.
+- `POST /api/v1/auth/email-verification/confirm` `{token}` —
+  marca o e-mail como verificado. Token expirado, usado ou
+  inválido responde o mesmo erro genérico. Limite básico por IP.
+  A exigência de e-mail verificado para login/sessão é
+  **opt-in do servidor** (`LLM_REQUIRE_EMAIL_VERIFICATION=1`) e
+  vem **desligada por padrão** para não trancar o beta atual:
+  desligada, o estado é registrado sem bloquear; ligada,
+  usuário não verificado não autentica nem usa sessão (401
+  genérico). Ligar em produção multi-cliente é decisão do dono
+  após existir provedor de entrega aprovado.
 - `POST /api/v1/auth/password-reset/confirm`
   `{token, new_password}` — troca a senha (mesmo PBKDF2/salt),
   revoga todas as sessões e todos os tokens pendentes do
@@ -64,6 +83,13 @@ legado sem `LLM_ACCOUNT_API_KEYS`).
   padrão 60 min, intervalo aceito 5 min–24 h; malformado falha
   fechado), uso único e invalidação dos anteriores ao emitir
   novo.
+- Token de verificação de e-mail opaco aleatório, guardado
+  apenas como SHA-256, expiração
+  (`LLM_EMAIL_VERIFICATION_TTL_SECONDS`, padrão 24 h, intervalo
+  aceito 5 min–7 dias; malformado falha fechado), uso único e
+  invalidação dos anteriores ao emitir novo. Estado
+  `email_verified`/`email_verified_at` persistido no mesmo JSON
+  atômico, com compatibilidade com arquivos anteriores.
 - Persistência JSON atômica local em `LLM_USER_AUTH_DIR` (padrão
   `data/user-auth`, arquivo 0600), mesmo padrão do aprendizado
   isolado. Arquivo corrompido ou configuração malformada falha
@@ -73,13 +99,14 @@ legado sem `LLM_ACCOUNT_API_KEYS`).
 
 - Persistência de **instância única**: multi-instância exige
   banco compartilhado antes de vender SaaS multi-cliente.
-- Recuperação de senha implementada, mas **sem provedor de
-  e-mail real ligado**: contratar/ligar um canal de entrega
-  exige aprovação do dono (custo/conta) e é gap posterior. Até
-  lá, a solicitação responde genérico e não emite token.
-- Sem verificação de e-mail, sem MFA e sem convite por link —
-  cadastro aberto continua opt-in do servidor até existir fluxo
-  de convite/verificação.
+- Recuperação de senha e verificação de e-mail implementadas,
+  mas **sem provedor de e-mail real ligado**: contratar/ligar
+  um canal de entrega exige aprovação do dono (custo/conta) e
+  é gap posterior. Até lá, as solicitações respondem genérico
+  e não emitem token, e a exigência de e-mail verificado fica
+  desligada por padrão.
+- Sem MFA e sem convite por link — cadastro aberto continua
+  opt-in do servidor até existir fluxo de convite.
 - Limitadores de login/recuperação básicos em memória; produção
   pede limitador distribuído e alerta de abuso.
 - Telas de login/cadastro ligadas a estas rotas ainda são gap de
