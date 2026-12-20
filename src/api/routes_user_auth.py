@@ -20,6 +20,14 @@ sem canal configurado, nenhum token e emitido (fail-closed) e a
 resposta continua generica. Nenhum provedor de e-mail real esta
 ligado nesta camada: isso exige aprovacao do dono (gap posterior).
 Token nunca aparece em resposta, log ou armazenamento em claro.
+
+Verificacao de e-mail: mesmo padrao (resposta generica, token so
+pelo canal configurado + LLM_EMAIL_VERIFICATION_DELIVERY_ENABLED=1,
+fail-closed sem canal). A exigencia de e-mail verificado para
+login/sessao e opt-in do servidor
+(LLM_REQUIRE_EMAIL_VERIFICATION=1) e vem desligada por padrao
+para nao trancar o beta atual; ligar em producao multi-cliente
+e decisao do dono apos existir provedor de entrega aprovado.
 """
 from __future__ import annotations
 
@@ -60,11 +68,14 @@ _reset_lock = threading.Lock()
 _reset_attempts: dict[str, tuple[int, int]] = {}
 RESET_REQUEST_LIMIT_PER_MINUTE = 5
 RESET_CONFIRM_LIMIT_PER_MINUTE = 10
+VERIFY_REQUEST_LIMIT_PER_MINUTE = 5
+VERIFY_CONFIRM_LIMIT_PER_MINUTE = 10
 
 # Canal de entrega do token de recuperacao: callback
 # (email, token, expires_at) registrado pelo servidor quando um
 # provedor aprovado existir. Padrao: nenhum (fail-closed).
 _password_reset_delivery = None
+_email_verification_delivery = None
 
 
 def set_password_reset_delivery(callback) -> None:
@@ -91,6 +102,14 @@ class PasswordResetRequestBody(BaseModel):
 class PasswordResetConfirmBody(BaseModel):
     token: str
     new_password: str
+
+
+class EmailVerificationRequestBody(BaseModel):
+    email: str
+
+
+class EmailVerificationConfirmBody(BaseModel):
+    token: str
 
 
 def _unavailable() -> HTTPException:
@@ -182,6 +201,22 @@ def _check_reset_rate(request: Request, bucket: str, limit: int) -> None:
         _reset_attempts[key] = (stored_window, count + 1)
 
 
+def set_email_verification_delivery(callback) -> None:
+    """Registra (ou limpa, com None) o canal de verificacao."""
+    global _email_verification_delivery
+    _email_verification_delivery = callback
+
+
+def _verification_delivery_enabled() -> bool:
+    raw = (os.environ.get(
+        "LLM_EMAIL_VERIFICATION_DELIVERY_ENABLED") or "").strip()
+    if raw in ("", "0"):
+        return False
+    if raw == "1":
+        return True
+    raise _unavailable()
+
+
 def _reset_delivery_enabled() -> bool:
     raw = (os.environ.get(
         "LLM_PASSWORD_RESET_DELIVERY_ENABLED") or "").strip()
@@ -213,7 +248,8 @@ def register(body: RegisterBody, request: Request,
     except AuthStoreUnavailable:
         raise _unavailable() from None
     return {"id": user["id"], "account": user["account"],
-            "email": user["email"]}
+            "email": user["email"],
+            "email_verified": user["email_verified"]}
 
 
 @router.post("/api/v1/auth/login")
@@ -235,6 +271,7 @@ def login(body: LoginBody, request: Request,
         "id": result["id"],
         "account": result["account"],
         "email": result["email"],
+        "email_verified": result["email_verified"],
         "expires_at": result["expires_at"],
     })
     response.set_cookie(
@@ -273,7 +310,9 @@ def me(request: Request):
             detail={"error": "AUTHENTICATION_REQUIRED",
                     "message": "A valid session is required."})
     return {"id": user["id"], "account": user["account"],
-            "email": user["email"], "expires_at": user["expires_at"]}
+            "email": user["email"],
+            "email_verified": bool(user.get("email_verified")),
+            "expires_at": user["expires_at"]}
 
 
 @router.post("/api/v1/auth/password-reset/request", status_code=202)
@@ -342,3 +381,58 @@ def password_reset_confirm(
         SESSION_COOKIE_NAME, path="/", httponly=True,
         samesite="lax", secure=_cookie_secure(request))
     return response
+
+
+@router.post("/api/v1/auth/email-verification/request",
+             status_code=202)
+def email_verification_request(
+        body: EmailVerificationRequestBody, request: Request,
+        store: UserAuthStore = Depends(get_user_auth_store)):
+    # Generico exista ou nao o e-mail, ja verificado ou nao.
+    email = (body.email or "").strip().lower()
+    _check_reset_rate(
+        request, f"verify-request\x00{email}",
+        VERIFY_REQUEST_LIMIT_PER_MINUTE)
+    generic = {
+        "message": "If verification is required for this email, "
+                   "verification instructions were sent."}
+    if not _verification_delivery_enabled() or (
+            _email_verification_delivery is None):
+        # Fail-closed: sem canal aprovado, nenhum token e emitido.
+        return generic
+    try:
+        issued = store.request_email_verification(email)
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+    if issued is not None:
+        try:
+            _email_verification_delivery(
+                issued["email"], issued["token"],
+                issued["expires_at"])
+        except Exception:
+            try:
+                store.cancel_email_verification(issued["token"])
+            except AuthStoreUnavailable:
+                pass
+    return generic
+
+
+@router.post("/api/v1/auth/email-verification/confirm")
+def email_verification_confirm(
+        body: EmailVerificationConfirmBody, request: Request,
+        store: UserAuthStore = Depends(get_user_auth_store)):
+    _check_reset_rate(
+        request, "verify-confirm",
+        VERIFY_CONFIRM_LIMIT_PER_MINUTE)
+    try:
+        done = store.verify_email(body.token)
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+    if not done:
+        # Generico: expirado, usado e invalido sao iguais.
+        raise HTTPException(
+            status_code=400,
+            detail={"error": "INVALID_TOKEN",
+                    "message": "The verification token is invalid "
+                               "or has expired."})
+    return {"email_verified": True}

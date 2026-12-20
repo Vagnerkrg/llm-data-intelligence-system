@@ -40,6 +40,7 @@ MAX_PASSWORD_LEN = 256
 DEFAULT_ITERATIONS = 600_000
 DEFAULT_SESSION_TTL_SECONDS = 12 * 60 * 60
 DEFAULT_PASSWORD_RESET_TTL_SECONDS = 60 * 60
+DEFAULT_EMAIL_VERIFICATION_TTL_SECONDS = 24 * 60 * 60
 
 
 class AuthStoreUnavailable(Exception):
@@ -89,6 +90,39 @@ def password_reset_ttl_seconds() -> int:
     return value
 
 
+def email_verification_ttl_seconds() -> int:
+    raw = os.environ.get("LLM_EMAIL_VERIFICATION_TTL_SECONDS") or ""
+    if not raw.strip():
+        return DEFAULT_EMAIL_VERIFICATION_TTL_SECONDS
+    try:
+        value = int(raw)
+    except ValueError:
+        raise AuthStoreUnavailable(
+            "email verification ttl malformado") from None
+    if value < 300 or value > 7 * 24 * 60 * 60:
+        raise AuthStoreUnavailable(
+            "email verification ttl fora do intervalo")
+    return value
+
+
+def require_email_verification() -> bool:
+    """Exigencia opt-in do servidor (padrao desligada).
+
+    Desligada, o estado verificado e registrado mas nao bloqueia
+    login/sessao (beta atual nao fica trancado). Ligada (=1),
+    usuario sem e-mail verificado nao autentica nem usa sessao.
+    Valor malformado falha fechado.
+    """
+    raw = (os.environ.get(
+        "LLM_REQUIRE_EMAIL_VERIFICATION") or "").strip()
+    if raw in ("", "0"):
+        return False
+    if raw == "1":
+        return True
+    raise AuthStoreUnavailable(
+        "require email verification malformado")
+
+
 def _hash_password(password: str, salt: bytes, iterations: int) -> str:
     digest = hashlib.pbkdf2_hmac(
         "sha256", password.encode("utf-8"), salt, iterations)
@@ -115,7 +149,8 @@ class UserAuthStore:
 
     def _load(self) -> dict:
         if not self._path.exists():
-            return {"users": [], "sessions": [], "password_resets": []}
+            return {"users": [], "sessions": [], "password_resets": [],
+                    "email_verifications": []}
         try:
             data = json.loads(self._path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -127,6 +162,10 @@ class UserAuthStore:
         # Compatibilidade com arquivos do PR #370 (sem a chave).
         resets = data.setdefault("password_resets", [])
         if not isinstance(resets, list):
+            raise AuthStoreUnavailable("armazenamento malformado")
+        # Compatibilidade com arquivos anteriores a verificacao.
+        verifications = data.setdefault("email_verifications", [])
+        if not isinstance(verifications, list):
             raise AuthStoreUnavailable("armazenamento malformado")
         return data
 
@@ -172,6 +211,8 @@ class UserAuthStore:
             "password_hash": _hash_password(password, salt, iterations),
             "iterations": iterations,
             "created_at": int(time.time()),
+            "email_verified": False,
+            "email_verified_at": None,
         }
         with _lock:
             data = self._load()
@@ -179,7 +220,8 @@ class UserAuthStore:
                 raise DuplicateUser(email)
             data["users"].append(user)
             self._save(data)
-        return {"id": user["id"], "account": account, "email": email}
+        return {"id": user["id"], "account": account, "email": email,
+                "email_verified": False}
 
     # -- login / sessao ---------------------------------------------
     def authenticate(self, email: str, password: str,
@@ -208,6 +250,11 @@ class UserAuthStore:
             candidate = _hash_password(password, salt, iterations)
             if not hmac.compare_digest(candidate, expected):
                 return None
+            if require_email_verification() and not user.get(
+                    "email_verified"):
+                # Generico como senha errada; o reenvio da
+                # verificacao usa a rota propria anti-enumeracao.
+                return None
             token = secrets.token_urlsafe(32)
             created = int(now if now is not None else time.time())
             session = {
@@ -228,6 +275,7 @@ class UserAuthStore:
                 "id": user["id"],
                 "account": user["account"],
                 "email": user["email"],
+                "email_verified": bool(user.get("email_verified")),
                 "token": token,
                 "expires_at": session["expires_at"],
             }
@@ -245,10 +293,19 @@ class UserAuthStore:
                         str(session.get("token_hash", "")), digest):
                     if int(session.get("expires_at", 0)) <= current:
                         return None
+                    user = next(
+                        (u for u in data["users"]
+                         if u.get("id") == session.get("user_id")),
+                        None)
+                    verified = bool(
+                        user and user.get("email_verified"))
+                    if require_email_verification() and not verified:
+                        return None
                     return {
                         "id": session.get("user_id"),
                         "account": session.get("account"),
                         "email": session.get("email"),
+                        "email_verified": verified,
                         "expires_at": session.get("expires_at"),
                     }
         return None
@@ -371,6 +428,98 @@ class UserAuthStore:
                 if s.get("user_id") != user["id"]]
             data["password_resets"] = [
                 r for r in data["password_resets"]
+                if r.get("user_id") != user["id"]]
+            self._save(data)
+            return True
+
+
+    # -- verificacao de e-mail --------------------------------------
+    def request_email_verification(
+            self, email: str,
+            now: float | None = None) -> dict | None:
+        """Emite token de verificacao ou None (generico).
+
+        None cobre e-mail inexistente, formato invalido e usuario
+        ja verificado, sem distinguir os casos para o chamador.
+        O token em texto puro nunca e gravado, apenas o SHA-256.
+        """
+        email = (email or "").strip().lower()
+        ttl = email_verification_ttl_seconds()
+        created = int(now if now is not None else time.time())
+        # Custo equivalente nos caminhos (anti-enumeracao por tempo).
+        _hash_password("", b"\x00" * 16, _iterations())
+        token = secrets.token_urlsafe(32)
+        with _lock:
+            data = self._load()
+            user = next(
+                (u for u in data["users"] if u.get("email") == email),
+                None)
+            if user is None or not EMAIL_RE.match(email) or user.get(
+                    "email_verified"):
+                return None
+            data["email_verifications"] = [
+                r for r in data["email_verifications"]
+                if r.get("user_id") != user["id"]
+                and int(r.get("expires_at", 0)) > created]
+            record = {
+                "token_hash": _token_digest(token),
+                "user_id": user["id"],
+                "created_at": created,
+                "expires_at": created + ttl,
+            }
+            data["email_verifications"].append(record)
+            self._save(data)
+            return {"email": user["email"], "token": token,
+                    "expires_at": record["expires_at"]}
+
+    def cancel_email_verification(self, token: str | None) -> bool:
+        """Invalida um token (ex.: falha de entrega)."""
+        if not token:
+            return False
+        digest = _token_digest(token)
+        with _lock:
+            data = self._load()
+            before = len(data["email_verifications"])
+            data["email_verifications"] = [
+                r for r in data["email_verifications"]
+                if not hmac.compare_digest(
+                    str(r.get("token_hash", "")), digest)]
+            if len(data["email_verifications"]) == before:
+                return False
+            self._save(data)
+            return True
+
+    def verify_email(self, token: str,
+                     now: float | None = None) -> bool:
+        """Verifica o e-mail com token valido; False generico se nao.
+
+        Sucesso marca o usuario como verificado e remove todos os
+        tokens pendentes dele (uso unico).
+        """
+        if not token or not isinstance(token, str):
+            return False
+        current = int(now if now is not None else time.time())
+        digest = _token_digest(token)
+        with _lock:
+            data = self._load()
+            record = next(
+                (r for r in data["email_verifications"]
+                 if hmac.compare_digest(
+                     str(r.get("token_hash", "")), digest)),
+                None)
+            if record is None or int(
+                    record.get("expires_at", 0)) <= current:
+                return False
+            user = next(
+                (u for u in data["users"]
+                 if u.get("id") == record.get("user_id")),
+                None)
+            if user is None:
+                return False
+            user["email_verified"] = True
+            user["email_verified_at"] = current
+            data["email_verifications"] = [
+                r for r in data["email_verifications"]
                 if r.get("user_id") != user["id"]]
             self._save(data)
             return True
