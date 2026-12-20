@@ -102,7 +102,7 @@ def build_client(
     )
     # Gaps #346: /api/v1/ask aceita chave ou sessao; o override
     # precisa cobrir as duas identidades de dependencia.
-    dependency_overrides[verify_api_key_or_session] = lambda: ApiKey(
+    app.dependency_overrides[verify_api_key_or_session] = lambda: ApiKey(
         scope="execute",
     )
 
