@@ -22,7 +22,11 @@ import time
 
 from fastapi import Depends, HTTPException, Request, status
 
-from src.api.auth import ApiKey, verify_api_key_or_session
+from src.api.auth import (
+    ApiKey,
+    verify_api_key,
+    verify_api_key_or_session,
+)
 from src.api.security_audit import (
     EVENT_RATE_LIMIT_EXCEEDED,
     log_security_event,
@@ -69,10 +73,8 @@ def reset_rate_limit_store() -> None:
         _counters.clear()
 
 
-def check_rate_limit(
-    api_key: ApiKey = Depends(verify_api_key_or_session),
-    request: Request = None,
-) -> ApiKey:
+def _enforce_rate_limit(api_key: ApiKey,
+                        request: Request = None) -> ApiKey:
     """Enforce the per-key request limit; raise 429 when exceeded.
 
     V1.32 (#155): the ``rate_limiting`` feature flag disables the
@@ -122,3 +124,21 @@ def check_rate_limit(
         _counters[api_key.key_id] = (stored_window, count + 1)
 
     return api_key
+
+
+def check_rate_limit(
+    api_key: ApiKey = Depends(verify_api_key),
+    request: Request = None,
+) -> ApiKey:
+    """Limitador padrao: identidade = chave de API."""
+    return _enforce_rate_limit(api_key, request)
+
+
+def check_rate_limit_or_session(
+    api_key: ApiKey = Depends(verify_api_key_or_session),
+    request: Request = None,
+) -> ApiKey:
+    """Gaps #346: rotas do cliente aceitam sessao; o balde do
+    limitador e a identidade resolvida (chave ou sessao:conta).
+    As demais rotas seguem no check_rate_limit original."""
+    return _enforce_rate_limit(api_key, request)

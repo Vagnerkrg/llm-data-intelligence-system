@@ -17,14 +17,14 @@ from src.api.auth import (
     verify_api_key_or_session,
 )
 from src.api.dependencies import get_client_learning_store
-from src.api.rate_limit import check_rate_limit
+from src.api.rate_limit import check_rate_limit_or_session
 from src.client_learning.store import ClientLearningStore
 
 router = APIRouter()
 _READ = [Depends(verify_api_key_or_session),
-         Depends(check_rate_limit)]
+         Depends(check_rate_limit_or_session)]
 _WRITE = [Depends(require_execute_scope_or_session),
-          Depends(check_rate_limit)]
+          Depends(check_rate_limit_or_session)]
 
 
 def _guard(account: str, header_account: str | None,

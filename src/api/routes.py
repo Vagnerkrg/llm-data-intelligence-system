@@ -15,7 +15,10 @@ from src.api.auth import (
     require_execute_scope_or_session,
     verify_api_key,
 )
-from src.api.rate_limit import check_rate_limit
+from src.api.rate_limit import (
+    check_rate_limit,
+    check_rate_limit_or_session,
+)
 from src.api.dependencies import (
     get_client_learning_store,
     get_cognitive_state_service,
@@ -102,7 +105,7 @@ def ask_question(
             require_execute_scope_or_session,
         ),
         Depends(
-            check_rate_limit,
+            check_rate_limit_or_session,
         ),
     ],
     responses={
