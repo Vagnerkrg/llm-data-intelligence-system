@@ -11,6 +11,15 @@ beta; valor malformado falha fechado (503).
 Login devolve apenas cookie HttpOnly (token nunca no corpo da
 resposta nem em log). Apps nao-navegador podem reenviar o valor do
 cookie no header X-Session-Token.
+
+Recuperacao de senha: solicitacao com resposta generica identica
+exista ou nao o e-mail. O token so sai pelo canal de entrega
+configurado no servidor (callback registrado por
+set_password_reset_delivery + LLM_PASSWORD_RESET_DELIVERY_ENABLED=1);
+sem canal configurado, nenhum token e emitido (fail-closed) e a
+resposta continua generica. Nenhum provedor de e-mail real esta
+ligado nesta camada: isso exige aprovacao do dono (gap posterior).
+Token nunca aparece em resposta, log ou armazenamento em claro.
 """
 from __future__ import annotations
 
@@ -46,6 +55,23 @@ _login_lock = threading.Lock()
 _login_attempts: dict[str, tuple[int, int]] = {}
 LOGIN_LIMIT_PER_MINUTE = 20
 
+# Limites basicos da recuperacao (instancia unica, janela fixa).
+_reset_lock = threading.Lock()
+_reset_attempts: dict[str, tuple[int, int]] = {}
+RESET_REQUEST_LIMIT_PER_MINUTE = 5
+RESET_CONFIRM_LIMIT_PER_MINUTE = 10
+
+# Canal de entrega do token de recuperacao: callback
+# (email, token, expires_at) registrado pelo servidor quando um
+# provedor aprovado existir. Padrao: nenhum (fail-closed).
+_password_reset_delivery = None
+
+
+def set_password_reset_delivery(callback) -> None:
+    """Registra (ou limpa, com None) o canal de entrega do token."""
+    global _password_reset_delivery
+    _password_reset_delivery = callback
+
 
 class RegisterBody(BaseModel):
     account: str
@@ -56,6 +82,15 @@ class RegisterBody(BaseModel):
 class LoginBody(BaseModel):
     email: str
     password: str
+
+
+class PasswordResetRequestBody(BaseModel):
+    email: str
+
+
+class PasswordResetConfirmBody(BaseModel):
+    token: str
+    new_password: str
 
 
 def _unavailable() -> HTTPException:
@@ -105,9 +140,11 @@ def _cookie_secure(request: Request) -> bool:
 
 
 def reset_login_attempts() -> None:
-    """Limpa os contadores de login (testes hermeticos)."""
+    """Limpa os contadores de login/recuperacao (testes)."""
     with _login_lock:
         _login_attempts.clear()
+    with _reset_lock:
+        _reset_attempts.clear()
 
 
 def _check_login_rate(request: Request, email: str) -> None:
@@ -126,6 +163,33 @@ def _check_login_rate(request: Request, email: str) -> None:
                 headers={"Retry-After": "60"})
         _login_attempts[key] = (stored_window, count + 1)
 
+
+
+def _check_reset_rate(request: Request, bucket: str, limit: int) -> None:
+    client = request.client.host if request.client else "unknown"
+    key = f"{bucket}\x00{client}"
+    window = int(time.time() // 60)
+    with _reset_lock:
+        stored_window, count = _reset_attempts.get(key, (window, 0))
+        if stored_window != window:
+            stored_window, count = window, 0
+        if count >= limit:
+            raise HTTPException(
+                status_code=429,
+                detail={"error": "TOO_MANY_REQUESTS",
+                        "message": "Too many attempts."},
+                headers={"Retry-After": "60"})
+        _reset_attempts[key] = (stored_window, count + 1)
+
+
+def _reset_delivery_enabled() -> bool:
+    raw = (os.environ.get(
+        "LLM_PASSWORD_RESET_DELIVERY_ENABLED") or "").strip()
+    if raw in ("", "0"):
+        return False
+    if raw == "1":
+        return True
+    raise _unavailable()
 
 @router.post("/api/v1/auth/register", status_code=201)
 def register(body: RegisterBody, request: Request,
@@ -210,3 +274,71 @@ def me(request: Request):
                     "message": "A valid session is required."})
     return {"id": user["id"], "account": user["account"],
             "email": user["email"], "expires_at": user["expires_at"]}
+
+
+@router.post("/api/v1/auth/password-reset/request", status_code=202)
+def password_reset_request(
+        body: PasswordResetRequestBody, request: Request,
+        store: UserAuthStore = Depends(get_user_auth_store)):
+    # Limite por (IP, e-mail) sem revelar existencia da conta.
+    email = (body.email or "").strip().lower()
+    _check_reset_rate(
+        request, f"request\x00{email}",
+        RESET_REQUEST_LIMIT_PER_MINUTE)
+    generic = {
+        "message": "If an account exists for this email, "
+                   "password reset instructions were sent."}
+    try:
+        enabled = _reset_delivery_enabled()
+    except HTTPException:
+        raise
+    if not enabled or _password_reset_delivery is None:
+        # Fail-closed: sem canal aprovado, nenhum token e emitido
+        # e a resposta e a mesma generica.
+        return generic
+    try:
+        issued = store.request_password_reset(email)
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+    if issued is not None:
+        try:
+            _password_reset_delivery(
+                issued["email"], issued["token"],
+                issued["expires_at"])
+        except Exception:
+            # Falha de entrega invalida o token; nada do token ou
+            # do e-mail vai para log/resposta.
+            try:
+                store.cancel_password_reset(issued["token"])
+            except AuthStoreUnavailable:
+                pass
+    return generic
+
+
+@router.post("/api/v1/auth/password-reset/confirm")
+def password_reset_confirm(
+        body: PasswordResetConfirmBody, request: Request,
+        store: UserAuthStore = Depends(get_user_auth_store)):
+    _check_reset_rate(
+        request, "confirm", RESET_CONFIRM_LIMIT_PER_MINUTE)
+    try:
+        done = store.reset_password(body.token, body.new_password)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "VALIDATION_ERROR", "message": str(exc)},
+        ) from exc
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+    if not done:
+        # Generico: expirado, usado e invalido sao iguais.
+        raise HTTPException(
+            status_code=400,
+            detail={"error": "INVALID_TOKEN",
+                    "message": "The reset token is invalid or "
+                               "has expired."})
+    response = JSONResponse({"password_reset": True})
+    response.delete_cookie(
+        SESSION_COOKIE_NAME, path="/", httponly=True,
+        samesite="lax", secure=_cookie_secure(request))
+    return response
