@@ -33,6 +33,22 @@ legado sem `LLM_ACCOUNT_API_KEYS`).
 - `POST /api/v1/auth/logout` — revoga a sessão no servidor e
   apaga o cookie; reusar o token depois recebe 401.
 - `GET /api/v1/auth/me` — usuário/conta da sessão válida.
+- `POST /api/v1/auth/password-reset/request` `{email}` —
+  recuperação de senha com resposta genérica idêntica (202)
+  exista ou não o e-mail, inclusive formato inválido, com custo
+  de verificação equivalente e limite básico por (IP, e-mail).
+  O token opaco só sai pelo canal de entrega configurado no
+  servidor (callback registrado em código +
+  `LLM_PASSWORD_RESET_DELIVERY_ENABLED=1`); sem canal aprovado,
+  nenhum token é emitido (fail-closed) e a resposta continua
+  genérica. Token nunca aparece em resposta ou log; falha de
+  entrega invalida o token emitido.
+- `POST /api/v1/auth/password-reset/confirm`
+  `{token, new_password}` — troca a senha (mesmo PBKDF2/salt),
+  revoga todas as sessões e todos os tokens pendentes do
+  usuário. Token expirado, usado ou inválido responde o mesmo
+  erro genérico; senha fora de 10–256 caracteres responde 422
+  sem consumir o token. Limite básico por IP.
 
 ## Armazenamento e segurança
 
@@ -43,6 +59,11 @@ legado sem `LLM_ACCOUNT_API_KEYS`).
 - Token de sessão opaco aleatório, guardado no servidor apenas
   como SHA-256, com expiração (`LLM_SESSION_TTL_SECONDS`, padrão
   12 h) e revogação no logout.
+- Token de recuperação opaco aleatório, guardado apenas como
+  SHA-256, expiração curta (`LLM_PASSWORD_RESET_TTL_SECONDS`,
+  padrão 60 min, intervalo aceito 5 min–24 h; malformado falha
+  fechado), uso único e invalidação dos anteriores ao emitir
+  novo.
 - Persistência JSON atômica local em `LLM_USER_AUTH_DIR` (padrão
   `data/user-auth`, arquivo 0600), mesmo padrão do aprendizado
   isolado. Arquivo corrompido ou configuração malformada falha
@@ -52,10 +73,14 @@ legado sem `LLM_ACCOUNT_API_KEYS`).
 
 - Persistência de **instância única**: multi-instância exige
   banco compartilhado antes de vender SaaS multi-cliente.
-- Sem recuperação de senha por e-mail, sem verificação de e-mail,
-  sem MFA e sem convite por link — cadastro aberto continua
-  opt-in do servidor até existir fluxo de convite/verificação.
-- Limitador de login básico em memória; produção pede limitador
-  distribuído e alerta de abuso.
+- Recuperação de senha implementada, mas **sem provedor de
+  e-mail real ligado**: contratar/ligar um canal de entrega
+  exige aprovação do dono (custo/conta) e é gap posterior. Até
+  lá, a solicitação responde genérico e não emite token.
+- Sem verificação de e-mail, sem MFA e sem convite por link —
+  cadastro aberto continua opt-in do servidor até existir fluxo
+  de convite/verificação.
+- Limitadores de login/recuperação básicos em memória; produção
+  pede limitador distribuído e alerta de abuso.
 - Telas de login/cadastro ligadas a estas rotas ainda são gap de
   UI; o `.exe`/QR e o teste final do dono seguem pendentes.

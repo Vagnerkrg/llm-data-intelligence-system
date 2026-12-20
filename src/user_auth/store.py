@@ -39,6 +39,7 @@ MIN_PASSWORD_LEN = 10
 MAX_PASSWORD_LEN = 256
 DEFAULT_ITERATIONS = 600_000
 DEFAULT_SESSION_TTL_SECONDS = 12 * 60 * 60
+DEFAULT_PASSWORD_RESET_TTL_SECONDS = 60 * 60
 
 
 class AuthStoreUnavailable(Exception):
@@ -75,6 +76,19 @@ def session_ttl_seconds() -> int:
     return value
 
 
+def password_reset_ttl_seconds() -> int:
+    raw = os.environ.get("LLM_PASSWORD_RESET_TTL_SECONDS") or ""
+    if not raw.strip():
+        return DEFAULT_PASSWORD_RESET_TTL_SECONDS
+    try:
+        value = int(raw)
+    except ValueError:
+        raise AuthStoreUnavailable("reset ttl malformado") from None
+    if value < 300 or value > 24 * 60 * 60:
+        raise AuthStoreUnavailable("reset ttl fora do intervalo")
+    return value
+
+
 def _hash_password(password: str, salt: bytes, iterations: int) -> str:
     digest = hashlib.pbkdf2_hmac(
         "sha256", password.encode("utf-8"), salt, iterations)
@@ -101,7 +115,7 @@ class UserAuthStore:
 
     def _load(self) -> dict:
         if not self._path.exists():
-            return {"users": [], "sessions": []}
+            return {"users": [], "sessions": [], "password_resets": []}
         try:
             data = json.loads(self._path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -109,6 +123,10 @@ class UserAuthStore:
         if not isinstance(data, dict) or not isinstance(
                 data.get("users"), list) or not isinstance(
                 data.get("sessions"), list):
+            raise AuthStoreUnavailable("armazenamento malformado")
+        # Compatibilidade com arquivos do PR #370 (sem a chave).
+        resets = data.setdefault("password_resets", [])
+        if not isinstance(resets, list):
             raise AuthStoreUnavailable("armazenamento malformado")
         return data
 
@@ -248,5 +266,111 @@ class UserAuthStore:
                     str(s.get("token_hash", "")), digest)]
             if len(data["sessions"]) == before:
                 return False
+            self._save(data)
+            return True
+
+    # -- recuperacao de senha ---------------------------------------
+    def request_password_reset(self, email: str,
+                               now: float | None = None) -> dict | None:
+        """Emite token de recuperacao ou None (generico).
+
+        O chamador (API) responde identico exista ou nao o e-mail e
+        entrega o token somente pelo canal configurado; o token em
+        texto puro nunca e gravado, apenas o SHA-256 dele.
+        """
+        email = (email or "").strip().lower()
+        ttl = password_reset_ttl_seconds()
+        created = int(now if now is not None else time.time())
+        # Custo equivalente nos dois caminhos (anti-enumeracao por
+        # tempo), como no login: um PBKDF2 sempre e executado.
+        _hash_password("", b"\x00" * 16, _iterations())
+        token = secrets.token_urlsafe(32)
+        with _lock:
+            data = self._load()
+            user = next(
+                (u for u in data["users"] if u.get("email") == email),
+                None)
+            if user is None or not EMAIL_RE.match(email):
+                return None
+            # Novo token invalida os anteriores do mesmo usuario e
+            # limpa expirados de todos.
+            data["password_resets"] = [
+                r for r in data["password_resets"]
+                if r.get("user_id") != user["id"]
+                and int(r.get("expires_at", 0)) > created]
+            record = {
+                "token_hash": _token_digest(token),
+                "user_id": user["id"],
+                "created_at": created,
+                "expires_at": created + ttl,
+            }
+            data["password_resets"].append(record)
+            self._save(data)
+            return {"email": user["email"], "token": token,
+                    "expires_at": record["expires_at"]}
+
+    def cancel_password_reset(self, token: str | None) -> bool:
+        """Invalida um token (ex.: falha de entrega)."""
+        if not token:
+            return False
+        digest = _token_digest(token)
+        with _lock:
+            data = self._load()
+            before = len(data["password_resets"])
+            data["password_resets"] = [
+                r for r in data["password_resets"]
+                if not hmac.compare_digest(
+                    str(r.get("token_hash", "")), digest)]
+            if len(data["password_resets"]) == before:
+                return False
+            self._save(data)
+            return True
+
+    def reset_password(self, token: str, new_password: str,
+                       now: float | None = None) -> bool:
+        """Troca a senha com token valido; False generico se nao.
+
+        Sucesso revoga todas as sessoes e todos os tokens de
+        recuperacao pendentes do usuario. Senha fora do tamanho
+        levanta ValueError sem consumir o token.
+        """
+        if not isinstance(new_password, str) or not (
+                MIN_PASSWORD_LEN <= len(new_password)
+                <= MAX_PASSWORD_LEN):
+            raise ValueError(
+                f"senha deve ter entre {MIN_PASSWORD_LEN} e "
+                f"{MAX_PASSWORD_LEN} caracteres")
+        if not token or not isinstance(token, str):
+            return False
+        current = int(now if now is not None else time.time())
+        digest = _token_digest(token)
+        iterations = _iterations()
+        with _lock:
+            data = self._load()
+            record = next(
+                (r for r in data["password_resets"]
+                 if hmac.compare_digest(
+                     str(r.get("token_hash", "")), digest)),
+                None)
+            if record is None or int(
+                    record.get("expires_at", 0)) <= current:
+                return False
+            user = next(
+                (u for u in data["users"]
+                 if u.get("id") == record.get("user_id")),
+                None)
+            if user is None:
+                return False
+            salt = secrets.token_bytes(16)
+            user["salt"] = salt.hex()
+            user["password_hash"] = _hash_password(
+                new_password, salt, iterations)
+            user["iterations"] = iterations
+            data["sessions"] = [
+                s for s in data["sessions"]
+                if s.get("user_id") != user["id"]]
+            data["password_resets"] = [
+                r for r in data["password_resets"]
+                if r.get("user_id") != user["id"]]
             self._save(data)
             return True
