@@ -11,9 +11,11 @@ docs/app-pc-exe.md). Não declarar ".exe pronto" antes disso (#249).
 """
 from __future__ import annotations
 
+import os
 import shutil
 import socket
 import threading
+import time
 from dataclasses import dataclass
 
 from src.desktop.config import APP_NAME, DesktopConfig
@@ -38,15 +40,49 @@ def free_loopback_port(host: str = "127.0.0.1") -> int:
         return sock.getsockname()[1]
 
 
+# Tela real do produto aberta na janela propria (nunca a raiz nem
+# o navegador externo).
+APP_PATH = "/app/pergunta.html"
+
+
 def build_plan(config: DesktopConfig) -> LaunchPlan:
     port = config.port or free_loopback_port(config.host)
     return LaunchPlan(
         host=config.host,
         port=port,
-        url=f"http://{config.host}:{port}",
+        url=f"http://{config.host}:{port}{APP_PATH}",
         data_dir=str(config.data_dir),
         warnings=config.warnings,
     )
+
+
+def wait_ready(plan: LaunchPlan, timeout: float = 30.0,
+               connector=None) -> bool:
+    """Espera a API local aceitar conexao antes de abrir a janela."""
+    connect = connector or (
+        lambda: socket.create_connection((plan.host, plan.port), 1))
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with connect():
+                return True
+        except OSError:
+            time.sleep(0.2)
+    return False
+
+
+def _local_data_env(config: DesktopConfig) -> None:
+    """Bases locais dentro da pasta do cliente, preservadas entre
+    aberturas; nunca sobrescreve configuracao explicita do ambiente
+    e nenhum segredo e criado ou registrado aqui."""
+    defaults = {
+        "LLM_USER_AUTH_DIR": config.database_dir / "user-auth",
+        "LLM_APP_DATASETS_DIR": config.database_dir / "app-datasets",
+        "LLM_CLIENT_LEARNING_DIR": config.database_dir / "client-learning",
+        "LLM_COMPANION_DIR": config.database_dir / "companion",
+    }
+    for name, path in defaults.items():
+        os.environ.setdefault(name, str(path))
 
 
 def _default_server_runner(plan: LaunchPlan) -> threading.Thread:
@@ -87,8 +123,11 @@ def launch(config=None, server_runner=None, window=None) -> LaunchPlan:
     """
     config = config or DesktopConfig.from_env()
     config.ensure_dirs()
+    _local_data_env(config)
     plan = build_plan(config)
     (server_runner or _default_server_runner)(plan)
+    if server_runner is None:
+        wait_ready(plan)
     try:
         (window or _default_window)(plan.url)
     finally:

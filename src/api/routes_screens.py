@@ -40,12 +40,26 @@ def app_index():
         _frontend_file("index.html"), media_type="text/html")
 
 
+_MEDIA_TYPES = {
+    ".webmanifest": "application/manifest+json",
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".html": "text/html",
+}
+
+
 @router.get("/app/{path:path}", include_in_schema=False)
 def app_static(path: str):
     target = _frontend_file(path)
-    media_type = mimetypes.guess_type(target.name)[0] or (
-        "application/octet-stream")
-    return FileResponse(target, media_type=media_type)
+    media_type = _MEDIA_TYPES.get(target.suffix) or (
+        mimetypes.guess_type(target.name)[0]
+        or "application/octet-stream")
+    headers = {}
+    if target.name == "service-worker.js":
+        # Escopo do PWA limitado a /app; nunca cachear o proprio SW.
+        headers = {"Service-Worker-Allowed": "/app/",
+                   "Cache-Control": "no-cache"}
+    return FileResponse(target, media_type=media_type, headers=headers)
 
 
 @router.get("/assets/branding/{group}/{name}", include_in_schema=False)

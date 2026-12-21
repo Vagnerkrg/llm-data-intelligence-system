@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Pergunta aí — celular conectado ao seu PC.">
+  <meta name="theme-color" content="#0b1f3a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Pergunta aí">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/branding/app/favicon-32.png">
+  <link rel="apple-touch-icon" href="/assets/branding/app/apple-touch-180.png">
+  <title>Pergunta aí — conectar celular</title>
+  <link rel="stylesheet" href="pergunta.css">
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <header class="topo">
+    <p class="marca"><span class="simbolo" aria-hidden="true">?</span>
+      Pergunta <span class="destaque">aí</span></p>
+    <p class="slogan">Celular conectado ao seu PC</p>
+    <p id="estado" role="status">Ainda não pareado neste aparelho.</p>
+  </header>
+
+  <main id="conteudo">
+    <p id="aviso" role="status" aria-live="polite"></p>
+    <p id="erro" role="alert" hidden></p>
+
+    <section aria-labelledby="titulo-parear">
+      <h1 id="titulo-parear">Parear com o PC</h1>
+      <p>No PC, entre na sua conta e toque em “Conectar celular”.
+        Depois cole aqui o conteúdo do convite ou digite o código
+        manual. O convite expira em poucos minutos e só pode ser
+        usado uma vez; a conexão só ativa após a confirmação no PC.</p>
+      <form id="form-parear">
+        <label>Nome deste aparelho
+          <input name="device_name" required maxlength="80"
+                 placeholder="Ex.: iPhone do Vagner" autocomplete="off"></label>
+        <label>Conteúdo do convite (QR)
+          <textarea name="payload" rows="3" autocomplete="off"
+                    placeholder="Cole aqui o conteúdo gerado no PC"></textarea></label>
+        <p>ou</p>
+        <label>Código do pareamento
+          <input name="pairing_id" autocomplete="off"></label>
+        <label>Código manual
+          <input name="manual_code" autocomplete="one-time-code"
+                 placeholder="ABCD-EFGH"></label>
+        <button type="submit">Solicitar conexão</button>
+      </form>
+      <button id="verificar" type="button" hidden>
+        Verificar confirmação no PC</button>
+    </section>
+
+    <section id="area-pergunta" aria-labelledby="titulo-pergunta" hidden>
+      <h2 id="titulo-pergunta">Pergunte aos seus dados</h2>
+      <form id="form-pergunta">
+        <label>Pergunta
+          <input name="question" required
+                 placeholder="Ex.: qual o total de valor por categoria?"></label>
+        <button type="submit">Perguntar</button>
+      </form>
+      <article id="resposta" hidden>
+        <h3>Resposta</h3>
+        <p id="resposta-texto"></p>
+        <h4>Fontes</h4>
+        <ul id="resposta-fontes"></ul>
+      </article>
+    </section>
+    <p><a href="pergunta.html">Abrir o app completo</a></p>
+  </main>
+  <script src="companion.js" defer></script>
+</body>
+</html>
