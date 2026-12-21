@@ -1,122 +1,64 @@
-<div align="center">
+# LLM Data Intelligence System
 
-<img src="https://pergunta-ai.pages.dev/assets/logo-completa-transparente.png" alt="Pergunta aí" width="460">
+Projeto de **Ciência de Dados e Engenharia de IA** em desenvolvimento contínuo, voltado ao estudo e à construção de um sistema capaz de analisar dados estruturados com apoio de modelos de linguagem.
 
-# Pergunta aí
+> **Estado:** em desenvolvimento e evolução. Esta página apresenta a base conceitual e alguns resultados públicos do projeto; a implementação completa não está exposta neste repositório.
 
-### Inteligência dos seus dados nas suas mãos
+## Objetivo
 
-**Importe suas planilhas. Pergunte em português. Receba respostas com fontes.**
+Investigar como transformar planilhas e bases tabulares em respostas compreensíveis, rastreáveis e úteis para análise, combinando processamento de dados, recuperação de contexto e geração de linguagem natural.
 
-[![Demonstração](https://img.shields.io/badge/demonstra%C3%A7%C3%A3o-15%20dias-22d3ee?style=for-the-badge)](https://pergunta-ai.pages.dev)
-[![Planos](https://img.shields.io/badge/planos-a%20partir%20de%20R%24%2049%2C90%2Fm%C3%AAs-2563eb?style=for-the-badge)](https://pergunta-ai.pages.dev)
-[![Português](https://img.shields.io/badge/idioma-portugu%C3%AAs-16a34a?style=for-the-badge)](#como-funciona)
-[![Produto proprietário](https://img.shields.io/badge/produto-propriet%C3%A1rio-7c3aed?style=for-the-badge)](#direitos-autorais-e-uso)
+Perguntas típicas exploradas pelo projeto:
 
-[**Conhecer o Pergunta aí**](https://pergunta-ai.pages.dev) · [Guia do usuário](docs/guia-do-usuario.md) · [Exemplo de planilha](examples/vendas-exemplo.csv)
+- Qual categoria concentrou o maior volume no período?
+- Onde estão as principais variações e anomalias?
+- Quais registros sustentam determinada conclusão?
+- Como resumir uma base sem inventar números?
 
-</div>
+## Conceitos estudados
 
----
+- **LLMs e agentes de IA** para interpretação de perguntas em linguagem natural;
+- **RAG (Retrieval-Augmented Generation)** para recuperar contexto antes da resposta;
+- **embeddings e busca vetorial** para localizar trechos relevantes;
+- **pipelines de dados** para limpeza, padronização e análise de CSV/XLSX;
+- **respostas com fontes** para rastrear a origem dos valores apresentados;
+- **avaliação de qualidade** com casos conferíveis e conjuntos de regressão;
+- **APIs e interfaces** para experimentação controlada do fluxo de análise.
 
-## Sua planilha responde
+## Como o projeto foi desenvolvido
 
-O **Pergunta aí** é um produto proprietário de **Vagner Ferreira** para pequenas e médias empresas que vivem de planilhas. Em vez de caçar número em aba, filtro e fórmula, você importa os dados e pergunta do jeito que fala:
+O desenvolvimento avançou em etapas incrementais: preparação e tratamento dos dados, indexação de resumos, recuperação de contexto, geração de respostas, validação numérica e testes automatizados. Cada etapa foi tratada como experimento de engenharia, com atenção a reprodutibilidade, isolamento de dados e redução de respostas sem evidência.
 
-> **“Qual produto vendeu mais neste mês?”**  
-> **“Quais clientes estão com pagamento atrasado?”**  
-> **“Onde estamos perdendo dinheiro com desconto?”**
+Entre os aprendizados públicos do projeto estão:
 
-A resposta vem acompanhada das **fontes utilizadas**, para conferir de onde cada número saiu. Sem fonte, sem número inventado.
+- separar cálculo determinístico de geração de texto;
+- preservar fontes junto às respostas;
+- medir qualidade com casos verificáveis, sem remover casos difíceis;
+- tratar planilhas sem apagar silenciosamente registros problemáticos;
+- manter segredos fora do código e dos materiais públicos.
 
-<div align="center">
-<img src="https://pergunta-ai.pages.dev/assets/icone-app-celular-1024.png" alt="Ícone do aplicativo Pergunta aí" width="150">
-</div>
+## Tecnologias e temas
 
-## Como funciona
+`Python` · `Pandas` · `NumPy` · `Scikit-Learn` · `FastAPI` · `RAG` · `Embeddings` · `LLM Agents` · `Data Pipelines` · `Testes automatizados`
 
-```mermaid
-flowchart LR
-    A[📊 Planilha CSV/XLSX] --> B[🔐 Conta isolada]
-    B --> C[💬 Pergunta em português]
-    C --> D[✅ Resposta com fontes]
-    D --> E[📱 PC e celular]
-```
+## Exemplo público
 
-| Etapa | O que acontece |
-|---|---|
-| **1. Importe** | Envie planilhas CSV/XLSX e organize os dados por conta. |
-| **2. Pergunte** | Faça perguntas em português, sem precisar montar fórmula ou relatório. |
-| **3. Confira** | Receba a resposta com fontes rastreáveis e limites claros de uso. |
-| **4. Acompanhe** | Use no PC e acompanhe pelo celular pareado. |
+O arquivo [examples/vendas-exemplo.csv](examples/vendas-exemplo.csv) contém dados sintéticos usados apenas para ilustrar o formato de uma base tabular de vendas.
 
-## Por que ele brilha
+## Organização desta página
 
-| 💡 Inteligência prática | 🔒 Segurança e controle | 📈 Feito para PME |
-|---|---|---|
-| Perguntas em português | Isolamento por conta | Preços em reais |
-| Respostas com fontes | Dados locais no PC, conforme o plano | Demonstração de 15 dias |
-| Planilhas CSV/XLSX | Nuvem somente com consentimento | Cancelamento sem fidelidade |
-| PC com janela própria | Atualizações controladas | Suporte em português |
+Este repositório público é uma **vitrine enxuta do projeto**. Ele reúne apresentação, visão geral e exemplo sintético. Código interno, experimentos em andamento e detalhes de implementação ficam fora da exposição pública enquanto o sistema continua sendo desenvolvido.
 
-## Demonstração
+## Autor
 
-A demonstração foi desenhada para você sentir o produto antes de assinar:
+**Vagner Ferreira** — Cientista de Dados | Engenheiro de IA
 
-- **15 dias** de uso;
-- **3 uploads**;
-- **30 perguntas**;
-- arquivos de até **30 MB**;
-- **1 acesso** e **1 celular pareado**;
-- respostas com fontes e tela de uso restante.
-
-> O produto está em fase de teste e preparação comercial. Cobrança e distribuição pública só serão liberadas após teste, aprovação e ativação oficial no site.
-
-## Planos públicos
-
-| Plano | Preço | Acessos | Ideal para |
-|---|---:|---:|---|
-| **Demonstração** | R$ 0 por 15 dias | 1 | Conhecer o produto |
-| **Pessoal** | R$ 49,90/mês | 1 | Profissional autônomo |
-| **Empresa** | R$ 149,90/mês | até 5 | Pequena equipe |
-| **Empresa+** | R$ 299,90/mês | até 15 | Operação maior |
-| **Acesso extra** | R$ 19,90/mês | +1 | Crescer sem trocar de plano |
-
-Planos anuais têm **2 meses grátis**. Cancelamento **sem fidelidade**: você cancela quando quiser e mantém o acesso até o fim do período já pago.
-
-Nuvem, sincronização entre aparelhos e respostas guardadas são **adicionais pagos**, sempre com consentimento explícito. No uso local, os dados podem ficar na máquina do cliente, conforme o plano contratado.
-
-## Segurança em primeiro lugar
-
-- Conta e dados isolados por cliente.
-- Senhas protegidas e sessões revogáveis.
-- Respostas com fontes, sem inventar números.
-- Erros apresentados de forma clara para o cliente, sem expor detalhes internos.
-- Atualizações controladas, com aprovação antes da liberação.
-- Nenhum dado de cliente é usado para expor informação de outro cliente.
-
-## Vitrine pública, produto protegido
-
-Este repositório é um **outdoor público** do Pergunta aí: apresentação, guia, exemplo sintético e novidades. O código do produto, suas regras internas e sua evolução ficam em **repositório privado**.
-
-A visualização desta vitrine **não concede licença** de cópia, modificação, distribuição, clonagem ou exploração comercial.
-
-## Contato
-
-- Site: https://pergunta-ai.pages.dev
+- GitHub: https://github.com/Vagnerkrg
+- Site: https://vagner.is-a.dev
 - E-mail profissional: vagnerdev01@gmail.com
-- Criador: **Vagner Ferreira** — Cientista de Dados | Engenheiro de IA | CEO do Pergunta aí
 
-## Direitos autorais e uso
+## Direitos e uso
 
 Copyright © 2026 Vagner Ferreira. Todos os direitos reservados.
 
-Nenhuma parte do produto, código, documentação, marca, identidade visual, telas, artes ou demais materiais pode ser copiada, modificada, distribuída, sublicenciada, vendida, oferecida como serviço ou utilizada comercialmente, no todo ou em parte, sem autorização prévia e expressa, por escrito, do titular. Consulte [LICENSE](LICENSE) e [NOTICE](NOTICE).
-
-Componentes de terceiros permanecem sujeitos às licenças de seus respectivos titulares.
-
-<div align="center">
-
-### Pergunta aí — inteligência dos seus dados nas suas mãos
-
-</div>
+A visualização deste material não concede licença de cópia, modificação, distribuição ou exploração comercial. Consulte [LICENSE](LICENSE) e [NOTICE](NOTICE).

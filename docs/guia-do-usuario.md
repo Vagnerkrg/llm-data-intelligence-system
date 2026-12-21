@@ -1,9 +1,21 @@
-# Guia rápido do usuário
+# Visão geral do projeto
 
-1. Crie sua conta e aceite os termos.
-2. Importe uma planilha CSV ou XLSX.
-3. Faça uma pergunta em português, por exemplo: “Qual foi o total de vendas por mês?”
-4. Confira a resposta e as fontes indicadas.
-5. Na demonstração, acompanhe uploads, perguntas e dias restantes na tela de uso.
+O **LLM Data Intelligence System** é um projeto em desenvolvimento que estuda a análise de dados estruturados com modelos de linguagem.
 
-Respostas guardadas, sincronização e nuvem são adicionais pagos e exigem consentimento explícito. Sem nuvem paga, uma resposta pode se perder ao encerrar a sessão.
+## Fluxo conceitual
+
+1. Uma base tabular é preparada e validada.
+2. Resumos e contextos relevantes são indexados.
+3. Uma pergunta em linguagem natural orienta a recuperação de evidências.
+4. Cálculos conferíveis são separados da redação da resposta.
+5. A resposta apresenta fontes para auditoria.
+
+## Princípios
+
+- Não inventar números sem evidência.
+- Preservar a origem dos dados utilizados.
+- Medir qualidade com casos verificáveis.
+- Evoluir em etapas pequenas, testadas e reproduzíveis.
+- Não expor segredos nem dados reais em materiais públicos.
+
+Esta página é apenas uma apresentação conceitual. A implementação completa permanece fora deste repositório público enquanto o projeto evolui.
