@@ -569,6 +569,22 @@ class TestDemoCadastro(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_update_manifest(broken)
 
+    def test_tema_comemorativo_discreto_e_removivel(self):
+        page = self.client.get("/app/pergunta.html").text
+        self.assertIn("alternar-tema", page)
+        self.assertIn("tema-comemorativo", page)
+        script = self.client.get("/app/pergunta.js").text
+        for trecho in ("temaDaData", "natal", "carnaval",
+                       "halloween", "Retirar tema comemorativo",
+                       "pa_tema_comemorativo=off"):
+            self.assertIn(trecho, script)
+        self.assertNotIn("localStorage", script)
+        css = self.client.get("/app/pergunta.css").text
+        self.assertIn("prefers-reduced-motion", css)
+        self.assertIn("pointer-events:none", css)
+        self.assertNotIn("http://", css)
+        self.assertNotIn("https://", css)
+
     def test_armazenamento_corrompido_falha_fechado(self):
         self._conta_demo()
         path = os.path.join(self.tmp.name, "users.json")

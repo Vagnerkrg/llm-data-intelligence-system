@@ -132,3 +132,13 @@ pronta sem assinatura real, integridade, rollback e prova. A nuvem
 desta fase de teste é o servidor próprio (Moto G7), sem exposição
 pública insegura, sem promessa de nuvem comercial, com dados
 isolados, backup e limites do aparelho declarados.
+
+## Tema comemorativo sazonal
+
+Tema discreto por data na tela de login/inicial (PC, celular e
+PWA): Natal a partir de meados de novembro, Ano Novo, Carnaval,
+Festa Junina e Halloween, apenas faixa decorativa própria em CSS,
+sem imagem/script externo, sem rastreamento e sem cobrir
+campos/botões. Botão claro retira/ativa o efeito; preferência fica
+somente no aparelho, em cookie sem dado sensível.
+`prefers-reduced-motion` é respeitado (sem animação).
