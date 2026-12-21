@@ -1,8 +1,14 @@
 # Changelog público
 
-## 2026-12-21
+## Em desenvolvimento
 
-- Demonstração de 15 dias com cadastro completo e limites claros.
-- Aplicativo de PC em teste, pareamento com celular e tela acompanhante.
-- Site público com planos e cancelamento sem fidelidade.
-- Repositório público reduzido a vitrine; desenvolvimento do produto em repositório privado.
+- Evolução contínua de pipelines de dados, recuperação de contexto e avaliação de respostas.
+- Estudos de qualidade com casos conferíveis e respostas acompanhadas de fontes.
+- Apresentação pública reorganizada como vitrine enxuta do projeto.
+
+## Marcos de estudo
+
+- Estruturação de análise de dados tabulares com apoio de LLM.
+- Experimentos com RAG, embeddings e busca de contexto.
+- Validação de respostas numéricas contra dados de origem.
+- Ampliação da suíte de testes automatizados do projeto.
