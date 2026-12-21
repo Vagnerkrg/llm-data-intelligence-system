@@ -104,3 +104,31 @@ Nesta fase o admin é de sistema/ferramentas (agregados e limites):
 não lê planilhas/respostas de clientes nem fura isolamento; qualquer
 ação futura sobre conta de cliente exige desenho explicitamente
 autorizado, mínimo e auditado.
+
+## Lista de clientes, injeção e atualizações no servidor próprio
+
+Lista de clientes cadastrados somente para o dono/administrador
+(`GET /api/v1/auth/admin/clients`, busca literal limitada e
+paginação até 100): apenas nome, empresa, e-mail, tipo, plano/demo,
+datas, uso/limites e status — nunca senha/hash/token/planilha/
+resposta. Acesso auditado sem registrar o termo buscado; cliente
+comum recebe 401. Retenção/exclusão seguem LGPD com o titular.
+
+Segurança de login/cadastro: persistência atual é JSON atômico
+0600 (sem SQL nesta camada; onde houver SQL, consultas
+parametrizadas), validação estrita de conta/e-mail/nome/empresa
+(sem `<`/`>` nem controles), limites de tamanho/tipo, rate limit,
+erros genéricos e anti-enumeração. Busca admin trata o termo como
+texto literal. Tela usa `textContent` (sem HTML do cliente), conta
+não vira caminho de arquivo (hash) e isolamento por conta é
+testado com tentativas sintéticas de injeção.
+
+Atualizações publicadas primeiro no servidor próprio do dono, para
+teste e distribuição controlada: manifesto com versão, SHA-256,
+assinatura, canal `own_server`, aprovação dele e rollback
+(`src/updates/policy.py`, fail-closed), sobre o canal já declarado
+em `src/updates/engine.py`. Distribuição pública **não** está
+pronta sem assinatura real, integridade, rollback e prova. A nuvem
+desta fase de teste é o servidor próprio (Moto G7), sem exposição
+pública insegura, sem promessa de nuvem comercial, com dados
+isolados, backup e limites do aparelho declarados.

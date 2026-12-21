@@ -126,8 +126,28 @@ $("#form-entrar").addEventListener("submit", async (ev) => {
       dados.demo_limits.days + " dias, " + dados.demo_limits.uploads +
       " uploads, " + dados.demo_limits.questions + " perguntas. " +
       "Sem leitura de planilhas/respostas de clientes.";
+    await listarClientesAdmin("");
   } catch (_) { $("#area-admin").hidden = true; }
 }
+async function listarClientesAdmin(busca) {
+  const dados = await chamar(
+    "/api/v1/auth/admin/clients?limit=50&q=" +
+    encodeURIComponent(busca));
+  const lista = $("#admin-clientes");
+  lista.replaceChildren();
+  dados.clients.forEach((c) => {
+    const li = document.createElement("li");
+    li.textContent = (c.name || c.email) + " · " + c.email +
+      (c.company ? " · " + c.company : "") + " · " + c.status +
+      (c.demo ? " · uploads " + c.demo.uploads_used + "/3" +
+        " · perguntas " + c.demo.questions_used + "/30" : "");
+    lista.append(li);
+  });
+}
+$("#admin-buscar").addEventListener("click", async () => {
+  try { await listarClientesAdmin($("#admin-busca").value); }
+  catch (_) { erro("Não foi possível listar clientes."); }
+});
 $("#form-admin").addEventListener("submit", async (ev) => {
   ev.preventDefault(); erro("");
   const form = ev.target, dados = new FormData(form);

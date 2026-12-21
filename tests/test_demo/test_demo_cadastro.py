@@ -478,6 +478,97 @@ class TestDemoCadastro(unittest.TestCase):
         self.assertIn("Dono/administrador", page)
         self.assertIn("nuvem paga", page)
 
+    def test_lista_clientes_somente_admin_metadados_minimos(self):
+        self._provision_admin()
+        try:
+            self._conta_demo()
+            # Cliente comum nunca lista clientes.
+            self.assertEqual(
+                self.client.get("/api/v1/auth/admin/clients")
+                .status_code, 401)
+            self.client.post(
+                "/api/v1/auth/admin/login",
+                json={"email": "dono@exemplo.example",
+                      "password": "senha-dono-sintetica-123"})
+            listed = self.client.get(
+                "/api/v1/auth/admin/clients?limit=1&offset=0")
+            self.assertEqual(listed.status_code, 200)
+            self.assertEqual(listed.json()["total"], 1)
+            client = listed.json()["clients"][0]
+            self.assertEqual(client["name"], "Ana Sintetica")
+            self.assertEqual(client["status"], "demo_active")
+            for forbidden in ("password", "password_hash", "salt",
+                              "token", "rows", "answer"):
+                self.assertNotIn(forbidden, client)
+            found = self.client.get(
+                "/api/v1/auth/admin/clients?q=empresa%20exemplo")
+            self.assertEqual(found.json()["total"], 1)
+            missing = self.client.get(
+                "/api/v1/auth/admin/clients?q=ninguem")
+            self.assertEqual(missing.json()["total"], 0)
+            too_long = self.client.get(
+                "/api/v1/auth/admin/clients?q=" + "a" * 101)
+            self.assertEqual(too_long.status_code, 422)
+        finally:
+            os.environ.pop("LLM_ADMIN_EMAIL", None)
+            os.environ.pop("LLM_ADMIN_PASSWORD_PBKDF2", None)
+
+    def test_injecao_recusada_ou_literal_sem_quebrar_isolamento(self):
+        # SQL/JSON/XSS/path traversal em cadastro: recusado ou
+        # tratado como texto literal, nunca executado.
+        for payload in (
+                {"email": "ana@exemplo.example' OR '1'='1"},
+                {"name": "<script>alert(1)</script>"},
+                {"account": "../outra-conta"}):
+            body = _body()
+            body.update(payload)
+            refused = self.client.post(
+                "/api/v1/auth/register", json=body)
+            self.assertIn(refused.status_code, (401, 403, 409, 422),
+                          (payload, refused.text))
+        self._conta_demo()
+        self._provision_admin()
+        try:
+            self.client.post(
+                "/api/v1/auth/admin/login",
+                json={"email": "dono@exemplo.example",
+                      "password": "senha-dono-sintetica-123"})
+            injected = self.client.get(
+                "/api/v1/auth/admin/clients",
+                params={"q": "' OR '1'='1"})
+            self.assertEqual(injected.status_code, 200)
+            self.assertEqual(injected.json()["total"], 0)
+        finally:
+            os.environ.pop("LLM_ADMIN_EMAIL", None)
+            os.environ.pop("LLM_ADMIN_PASSWORD_PBKDF2", None)
+
+    def test_manifesto_atualizacao_servidor_proprio_fail_closed(self):
+        import hashlib as _hashlib
+
+        from src.updates.policy import (
+            validate_update_manifest,
+            verify_package,
+        )
+
+        package = b"pacote-sintetico"
+        manifest = {
+            "version": "1.2.3",
+            "sha256": _hashlib.sha256(package).hexdigest(),
+            "signature": "assinatura-sintetica-de-teste-123456",
+            "channel": "own_server",
+            "approved_by_owner": True,
+            "rollback_available": True,
+        }
+        self.assertTrue(verify_package(manifest, package))
+        self.assertFalse(verify_package(manifest, b"outro"))
+        for broken in (
+                {**manifest, "approved_by_owner": False},
+                {**manifest, "channel": "publico"},
+                {**manifest, "signature": ""},
+                {**manifest, "rollback_available": False}):
+            with self.assertRaises(ValueError):
+                validate_update_manifest(broken)
+
     def test_armazenamento_corrompido_falha_fechado(self):
         self._conta_demo()
         path = os.path.join(self.tmp.name, "users.json")

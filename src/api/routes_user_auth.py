@@ -449,6 +449,23 @@ def admin_tools(request: Request,
         raise _unavailable() from None
 
 
+@router.get("/api/v1/auth/admin/clients")
+def admin_clients(request: Request, q: str = "", limit: int = 50,
+                  offset: int = 0,
+                  store: UserAuthStore = Depends(get_user_auth_store)):
+    """Clientes cadastrados: somente dono, metadados minimos."""
+    _require_admin(request, store)
+    try:
+        return store.admin_clients(q, limit, offset)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "VALIDATION_ERROR",
+                    "message": str(exc)}) from exc
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+
+
 @router.post("/api/v1/auth/password-reset/request", status_code=202)
 def password_reset_request(
         body: PasswordResetRequestBody, request: Request,

@@ -74,7 +74,8 @@ class DemoLimitExceeded(Exception):
 
 def _clean_text(value, field: str, minimum: int, maximum: int) -> str:
     text = " ".join(str(value or "").split())
-    if any(ord(c) < 32 for c in text) or not (
+    if any(c in text for c in "<>") or any(
+            ord(c) < 32 for c in text) or not (
             minimum <= len(text) <= maximum):
         raise ValueError(f"{field} invalido")
     return text
@@ -724,6 +725,61 @@ class UserAuthStore:
                 "answer_history_requires": "paid_cloud",
                 "client_data_access": False,
             }
+
+
+    def admin_clients(self, query: str = "", limit: int = 50,
+                      offset: int = 0,
+                      now: float | None = None) -> dict:
+        """Lista de clientes somente para o dono/administrador.
+
+        Metadados minimos: nome, empresa, e-mail, tipo, plano/demo,
+        datas, uso/limites e status. Nunca senha, hash, token,
+        planilha ou resposta. Busca e literal (sem SQL nesta camada:
+        persistencia JSON; onde houver SQL, consultas
+        parametrizadas), com limites de tamanho e paginacao.
+        Acesso auditado sem registrar o termo buscado.
+        """
+        query = str(query or "")
+        if len(query) > 100:
+            raise ValueError("busca acima do limite")
+        limit = max(1, min(int(limit), 100))
+        offset = max(0, int(offset))
+        current = int(now if now is not None else time.time())
+        needle = query.strip().casefold()
+        with _lock:
+            data = self._load()
+            self._audit_locked(data, "admin_clients_list", current)
+            self._save(data)
+            clients = []
+            for user in data["users"]:
+                demo = self._demo_status(
+                    data, user.get("account"), current)
+                entry = {
+                    "name": user.get("name", ""),
+                    "company": user.get("company", ""),
+                    "email": user.get("email", ""),
+                    "account": user.get("account", ""),
+                    "account_type": user.get("account_type", ""),
+                    "plan": "demo" if demo else "legacy",
+                    "status": (
+                        "demo_active" if demo and demo["active"]
+                        else "demo_expired" if demo else "legacy"),
+                    "created_at": user.get("created_at"),
+                    "email_verified": bool(
+                        user.get("email_verified")),
+                    "demo": demo,
+                }
+                if needle and needle not in " ".join(
+                        str(entry[k]).casefold() for k in (
+                            "name", "company", "email", "account")):
+                    continue
+                clients.append(entry)
+            clients.sort(key=lambda e: (e["created_at"] or 0,
+                                        e["email"]))
+            total = len(clients)
+            return {"clients": clients[offset:offset + limit],
+                    "total": total, "limit": limit,
+                    "offset": offset}
 
     # -- recuperacao de senha ---------------------------------------
     def request_password_reset(self, email: str,
