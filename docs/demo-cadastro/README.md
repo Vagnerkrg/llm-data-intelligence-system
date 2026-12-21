@@ -62,3 +62,24 @@ real (`[Content_Types].xml` + `xl/workbook.xml`), número de membros
 e tamanho descompactado (90 MB). Erro de limite é claro e não
 consome crédito. Persistência segue instância única; multi-instância
 exige banco compartilhado (gap já registrado).
+
+## Respostas guardadas somente na nuvem paga
+
+Decisão comercial do dono em 2026-12-21: **respostas guardadas
+apenas na nuvem paga**. A resposta é exibida na sessão para provar
+valor; histórico/respostas salvas, busca posterior, sincronização
+entre aparelhos e exportação completa exigem nuvem paga e
+consentimento explícito para subir dados/respostas ao servidor
+particular/nuvem. Demonstração e uso local não prometem histórico
+persistente — a tela avisa que fechar/encerrar a sessão pode perder
+a resposta não salva.
+
+Nesta fase gratuita não há upload real para nuvem paga nem cobrança:
+`src/answer_history/policy.py` é a trava fail-closed
+(`save_answer` sempre recusa; `can_save_answers` exige plano de
+nuvem paga + consentimento). Contadores da demonstração e metadados
+da conta não são respostas salvas; aprendizado isolado consentido
+segue sem guardar o texto das respostas. Quando a nuvem paga
+existir, com aprovação do dono: consentimento revogável, isolamento
+por conta, cifragem em trânsito/repouso, exclusão pelo titular e
+retenção declarada (LGPD).

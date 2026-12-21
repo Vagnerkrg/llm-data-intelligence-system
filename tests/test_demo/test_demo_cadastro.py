@@ -357,12 +357,48 @@ class TestDemoCadastro(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         for trecho in ("Nome completo", "Tipo de conta",
                        "Confirmar senha", "termos de uso",
-                       "15 dias", "30 MB", "area-demo", "demo-uso"):
+                       "15 dias", "30 MB", "area-demo", "demo-uso",
+                       "nuvem paga"):
             self.assertIn(trecho, page.text)
         script = self.client.get("/app/pergunta.js").text
         self.assertIn("terms_accepted", script)
         self.assertIn("mostrarDemo", script)
         self.assertNotIn("localStorage", script)
+
+    def test_resposta_nao_salva_sem_nuvem_paga_consentimento(self):
+        from src.answer_history.policy import (
+            answer_history_status,
+            can_save_answers,
+            save_answer,
+        )
+
+        self.assertFalse(can_save_answers("demo", True))
+        self.assertFalse(can_save_answers("paid_cloud", False))
+        self.assertFalse(can_save_answers(None, True))
+        self.assertTrue(can_save_answers("paid_cloud", True))
+        # Nesta fase nem com flag simulada ha upload real.
+        for plan, consent in (("demo", True), ("paid_cloud", False),
+                              ("paid_cloud", True)):
+            with self.assertRaises(PermissionError):
+                save_answer("demo-a", "pergunta", "resposta",
+                            plan=plan, explicit_consent=consent)
+        self.assertFalse(answer_history_status()["saved"])
+        self._conta_demo()
+        self._upload()
+        answer = self._ask()
+        self.assertEqual(answer.status_code, 200)
+        self.assertFalse(answer.json()["answer_history"]["saved"])
+        self.assertEqual(
+            answer.json()["answer_history"]["requires"], "paid_cloud")
+        self.assertFalse(self._demo()["answer_history_saved"])
+        # O texto da resposta nao fica em historico persistente.
+        for root in (self.tmp.name, self.tmp.name + "-cl"):
+            for dirpath, _dirs, files in os.walk(root):
+                for name in files:
+                    text = open(os.path.join(dirpath, name),
+                                encoding="utf-8",
+                                errors="ignore").read()
+                    self.assertNotIn("O total de valor em", text)
 
     def test_armazenamento_corrompido_falha_fechado(self):
         self._conta_demo()

@@ -361,6 +361,10 @@ class UserAuthStore:
             "max_file_bytes": DEMO_MAX_FILE_BYTES,
             "access_limit": DEMO_ACCESS_LIMIT,
             "device_limit": DEMO_DEVICE_LIMIT,
+            # Respostas guardadas somente na nuvem paga (decisao
+            # do dono em 2026-12-21); demo nao salva historico.
+            "answer_history_saved": False,
+            "answer_history_requires": "paid_cloud",
         }
 
     def demo_status(self, account: str,

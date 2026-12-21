@@ -28,6 +28,7 @@ from src.api.dependencies import (
     get_user_auth_store,
 )
 from src.app_datasets.store import AppDatasetStore
+from src.answer_history.policy import answer_history_status
 from src.companion.pairing import COMPANION_LABEL
 from src.companion.store import CompanionStore, CompanionStoreUnavailable
 from src.user_auth.store import (
@@ -269,6 +270,7 @@ def companion_ask(
             status_code=404,
             detail={"error": "NOT_FOUND",
                     "message": "Envie uma planilha antes de perguntar."})
+    result["answer_history"] = answer_history_status()
     try:
         result["demo"] = auth.consume_question(device["owner_id"])
     except DemoLimitExceeded as exc:

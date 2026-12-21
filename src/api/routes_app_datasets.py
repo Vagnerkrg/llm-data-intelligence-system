@@ -23,6 +23,7 @@ from src.app_datasets.store import (
     AppDatasetStore,
     parse_upload,
 )
+from src.answer_history.policy import answer_history_status
 from src.client_learning.store import ClientLearningStore
 from src.user_auth.store import (
     AuthStoreUnavailable,
@@ -177,6 +178,7 @@ def app_ask(
             status_code=404,
             detail={"error": "NOT_FOUND",
                     "message": "Envie uma planilha antes de perguntar."})
+    result["answer_history"] = answer_history_status()
     try:
         result["demo"] = auth.consume_question(user["account"])
     except DemoLimitExceeded as exc:
