@@ -1,8 +1,0 @@
-export type RetrievalKind = "memory" | "knowledge";
-export type RetrievalViewState = "idle"|"loading"|"ready"|"empty"|"unavailable"|"not_found"|"error"|"unknown";
-export interface RetrievalConfig { retrievalPageSize?: number; retrievalMaxItems?: number; retrievalContentMaxLength?: number; retrievalPreviewLength?: number; }
-export interface RetrievalItem { key:string; id:string|null; kind:RetrievalKind; sequence:number; title:string; content:string|null; contentTruncated:boolean; preview:string|null; previewTruncated:boolean; relevance:number|null; sourceLabel:string; sourceEntries:Array<{key:string;value:string}>; timestamp:string|null; metadataEntries:Array<{key:string;value:string}>; }
-export interface RetrievalState { kind:RetrievalKind; viewState:RetrievalViewState; executionId:string|null; items:RetrievalItem[]; pageItems:RetrievalItem[]; groups:Array<{id:string;label:string;items:RetrievalItem[]}>; selectedItem:RetrievalItem|null; page:number; pageCount:number; sort:"backend"|"relevance"; canSortByRelevance:boolean; error:{key:string;message:string}|null; }
-export interface RetrievalController { getState():RetrievalState; load(id:string|null):Promise<RetrievalState>; refresh():Promise<RetrievalState>; stop():void; select(key:string):void; toggleItem(key:string):void; expandAll():void; collapseAll():void; toggleGroup(id:string):void; setSort(sort:"backend"|"relevance"):void; setPage(page:number):void; nextPage():void; previousPage():void; }
-export declare function createMemoryController(options:Record<string,unknown>):RetrievalController;
-export declare function createKnowledgeController(options:Record<string,unknown>):RetrievalController;
