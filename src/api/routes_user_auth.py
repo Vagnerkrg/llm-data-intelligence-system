@@ -371,6 +371,84 @@ def demo_status(request: Request,
     return {"demo": status}
 
 
+ADMIN_COOKIE_NAME = "pa_admin_session"
+
+
+def _admin_token(request: Request) -> str | None:
+    return (request.headers.get("X-Admin-Token")
+            or request.cookies.get(ADMIN_COOKIE_NAME))
+
+
+def _require_admin(request: Request, store: UserAuthStore) -> dict:
+    try:
+        session = store.admin_session(_admin_token(request))
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+    if session is None:
+        raise HTTPException(
+            status_code=401,
+            detail={"error": "AUTHENTICATION_REQUIRED",
+                    "message": "Acesso de dono/administrador "
+                               "requer login proprio."})
+    return session
+
+
+@router.post("/api/v1/auth/admin/login")
+def admin_login(body: LoginBody, request: Request,
+                store: UserAuthStore = Depends(get_user_auth_store)):
+    """Login do dono: provisionado so por configuracao do servidor."""
+    _check_login_rate(request, "admin:" + (body.email or ""))
+    try:
+        result = store.admin_login(body.email, body.password)
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+    if result is None:
+        raise HTTPException(
+            status_code=401,
+            detail={"error": "AUTHENTICATION_REQUIRED",
+                    "message": "Invalid email or password."})
+    response = JSONResponse({
+        "role": "admin", "expires_at": result["expires_at"]})
+    response.set_cookie(
+        ADMIN_COOKIE_NAME, result["token"],
+        max_age=store.ADMIN_SESSION_TTL_SECONDS,
+        httponly=True, samesite="lax",
+        secure=_cookie_secure(request), path="/")
+    return response
+
+
+@router.get("/api/v1/auth/admin/me")
+def admin_me(request: Request,
+             store: UserAuthStore = Depends(get_user_auth_store)):
+    return _require_admin(request, store)
+
+
+@router.post("/api/v1/auth/admin/logout")
+def admin_logout(request: Request,
+                 store: UserAuthStore = Depends(get_user_auth_store)):
+    _require_admin(request, store)
+    try:
+        revoked = store.admin_logout(_admin_token(request))
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+    response = JSONResponse({"revoked": revoked})
+    response.delete_cookie(
+        ADMIN_COOKIE_NAME, path="/", httponly=True,
+        samesite="lax", secure=_cookie_secure(request))
+    return response
+
+
+@router.get("/api/v1/auth/admin/tools")
+def admin_tools(request: Request,
+                store: UserAuthStore = Depends(get_user_auth_store)):
+    """Ferramentas do dono: agregados, sem dado de cliente."""
+    _require_admin(request, store)
+    try:
+        return store.admin_tools_status()
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+
+
 @router.post("/api/v1/auth/password-reset/request", status_code=202)
 def password_reset_request(
         body: PasswordResetRequestBody, request: Request,

@@ -63,7 +63,7 @@ document.querySelectorAll("[data-aba]").forEach((botao) => {
   botao.addEventListener("click", () => {
     document.querySelectorAll("[data-aba]").forEach((b) =>
       b.setAttribute("aria-selected", String(b === botao)));
-    ["entrar", "cadastrar", "recuperar", "verificar"].forEach((nome) => {
+    ["entrar", "cadastrar", "recuperar", "verificar", "admin"].forEach((nome) => {
       $("#form-" + nome).hidden = nome !== botao.dataset.aba;
     });
     erro("");
@@ -115,7 +115,42 @@ $("#form-entrar").addEventListener("submit", async (ev) => {
     await chamar("/api/v1/auth/login", { method: "POST", body: JSON.stringify({
       email: dados.get("email"), password: dados.get("password") }) });
     form.reset(); aviso("Login realizado.");
-    await atualizarSessao();
+    await async function atualizarAdmin() {
+  try {
+    const dados = await chamar("/api/v1/auth/admin/tools");
+    $("#area-admin").hidden = false;
+    $("#admin-uso").textContent =
+      "Contas: " + dados.accounts + " · usuários: " + dados.users +
+      " · demonstrações ativas: " + dados.demo_active + " de " +
+      dados.demo_accounts + " · limites da demonstração: " +
+      dados.demo_limits.days + " dias, " + dados.demo_limits.uploads +
+      " uploads, " + dados.demo_limits.questions + " perguntas. " +
+      "Sem leitura de planilhas/respostas de clientes.";
+  } catch (_) { $("#area-admin").hidden = true; }
+}
+$("#form-admin").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); erro("");
+  const form = ev.target, dados = new FormData(form);
+  ocupado(form, true);
+  try {
+    await chamar("/api/v1/auth/admin/login", { method: "POST",
+      body: JSON.stringify({ email: dados.get("email"),
+        password: dados.get("password") }) });
+    form.reset(); aviso("Acesso de dono realizado.");
+    await atualizarAdmin();
+  } catch (e) { erro("Dados de dono inválidos."); }
+  finally { ocupado(form, false); }
+});
+$("#admin-sair").addEventListener("click", async () => {
+  try {
+    await chamar("/api/v1/auth/admin/logout",
+      { method: "POST", body: "{}" });
+  } catch (_) { /* sessao ja encerrada */ }
+  await atualizarAdmin();
+});
+
+atualizarSessao();
+atualizarAdmin();
   } catch (e) { erro(mensagemErro(e, "Não foi possível entrar.")); }
   finally { ocupado(form, false); }
 });

@@ -84,7 +84,9 @@ async def upload_dataset(
     async for chunk in request.stream():
         total += len(chunk)
         if total > MAX_UPLOAD_BYTES:
-            raise _invalid("arquivo acima do limite de 30 MB")
+            raise _invalid(
+                "arquivo acima do limite de 30 MB da demonstracao; "
+                "reduza o arquivo ou assine um plano pago")
         chunks.append(chunk)
     raw = b"".join(chunks)
     try:

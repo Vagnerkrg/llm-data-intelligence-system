@@ -83,3 +83,24 @@ segue sem guardar o texto das respostas. Quando a nuvem paga
 existir, com aprovação do dono: consentimento revogável, isolamento
 por conta, cifragem em trânsito/repouso, exclusão pelo titular e
 retenção declarada (LGPD).
+
+## Bloqueios compreensíveis e dono/administrador
+
+O dono testa primeiro como usuário normal da demonstração: cada
+bloqueio diz o limite atingido, o uso restante e o plano/adicional
+necessário (uploads/perguntas excedentes, arquivo acima de 30 MB,
+demonstração expirada, nuvem/respostas salvas/histórico/exportação,
+usuários e celulares extras), sem vazar dados de outra conta.
+
+Papel de dono/administrador é separado do cliente comum, sem senha
+fixa no código e sem segredo em chat/log. Provisionamento somente
+por configuração segura do servidor/instalação local:
+`python scripts/provision_admin.py` (senha sem eco, arquivo 0600 só
+com salt+PBKDF2, apontado por `LLM_ADMIN_CONFIG_FILE`) ou variáveis
+`LLM_ADMIN_EMAIL` + `LLM_ADMIN_PASSWORD_PBKDF2`. Sessão própria
+revogável de 4 horas, cookie HttpOnly, rate limit de login e
+auditoria de ações administrativas sem senha/token/dado de cliente.
+Nesta fase o admin é de sistema/ferramentas (agregados e limites):
+não lê planilhas/respostas de clientes nem fura isolamento; qualquer
+ação futura sobre conta de cliente exige desenho explicitamente
+autorizado, mínimo e auditado.

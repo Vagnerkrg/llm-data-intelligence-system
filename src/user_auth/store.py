@@ -202,7 +202,8 @@ class UserAuthStore:
     def _load(self) -> dict:
         if not self._path.exists():
             return {"users": [], "sessions": [], "password_resets": [],
-                    "email_verifications": [], "demos": {}}
+                    "email_verifications": [], "demos": {},
+                    "admin_sessions": [], "admin_audit": []}
         try:
             data = json.loads(self._path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -217,6 +218,9 @@ class UserAuthStore:
         if not isinstance(demos, dict) or any(
                 not isinstance(v, dict) for v in demos.values()):
             raise AuthStoreUnavailable("armazenamento malformado")
+        for key in ("admin_sessions", "admin_audit"):
+            if not isinstance(data.setdefault(key, []), list):
+                raise AuthStoreUnavailable("armazenamento malformado")
         # Compatibilidade com arquivos do PR #370 (sem a chave).
         resets = data.setdefault("password_resets", [])
         if not isinstance(resets, list):
@@ -306,7 +310,9 @@ class UserAuthStore:
             if demo is not None and account_users:
                 raise DemoLimitExceeded(
                     "DEMO_ACCESS_LIMIT",
-                    "A demonstracao permite 1 acesso por conta.")
+                    "A demonstracao permite 1 acesso por conta. Para mais "
+                    "usuarios, assine o plano Empresa (ate 5 acessos) "
+                    "ou o adicional de acesso extra.")
             if require_profile and account_users:
                 # Cadastro aberto nunca reivindica conta existente.
                 raise DuplicateUser(account)
@@ -381,17 +387,20 @@ class UserAuthStore:
         if not status["active"]:
             raise DemoLimitExceeded(
                 "DEMO_EXPIRED",
-                "Sua demonstracao de 15 dias terminou. "
-                "Assine um plano para continuar.")
+                "Sua demonstracao de 15 dias terminou (0 dias restantes). "
+                "Para continuar, assine o plano Pessoal ou Empresa.")
         if kind == "upload" and status["uploads_remaining"] <= 0:
             raise DemoLimitExceeded(
                 "DEMO_UPLOAD_LIMIT",
-                "Limite da demonstracao atingido: 3 uploads. "
-                "Excluir planilha nao devolve credito.")
+                "Limite da demonstracao atingido: 3 de 3 uploads usados, "
+                "0 restantes. Excluir planilha nao devolve credito. "
+                "Para mais uploads, assine o plano Pessoal ou Empresa.")
         if kind == "question" and status["questions_remaining"] <= 0:
             raise DemoLimitExceeded(
                 "DEMO_QUESTION_LIMIT",
-                "Limite da demonstracao atingido: 30 perguntas.")
+                "Limite da demonstracao atingido: 30 de 30 perguntas "
+                "usadas, 0 restantes. Para mais perguntas, assine "
+                "o plano Pessoal ou Empresa.")
         return status
 
     def check_demo(self, account: str, kind: str,
@@ -557,6 +566,164 @@ class UserAuthStore:
                 return False
             self._save(data)
             return True
+
+
+    # -- dono/administrador -----------------------------------------
+    # Papel separado do cliente comum. Sem senha fixa no codigo:
+    # provisionamento somente por configuracao segura do servidor
+    # (arquivo protegido LLM_ADMIN_CONFIG_FILE, gerado pelo comando
+    # local scripts/provision_admin.py, ou variaveis
+    # LLM_ADMIN_EMAIL + LLM_ADMIN_PASSWORD_PBKDF2 no formato
+    # salt_hex:iteracoes:hash_hex). Admin e de sistema/ferramentas:
+    # nao le planilhas/respostas de clientes nem fura isolamento.
+    ADMIN_SESSION_TTL_SECONDS = 4 * 60 * 60
+
+    @staticmethod
+    def _admin_config() -> dict | None:
+        import json as _json
+        path = (os.environ.get("LLM_ADMIN_CONFIG_FILE") or "").strip()
+        if path:
+            try:
+                data = _json.loads(
+                    Path(path).read_text(encoding="utf-8"))
+                return {
+                    "email": str(data["email"]).strip().lower(),
+                    "salt": str(data["salt"]),
+                    "iterations": int(data["iterations"]),
+                    "password_hash": str(data["password_hash"]),
+                }
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise AuthStoreUnavailable(
+                    "configuracao de administrador malformada") from exc
+        email = (os.environ.get("LLM_ADMIN_EMAIL") or "").strip().lower()
+        encoded = (os.environ.get(
+            "LLM_ADMIN_PASSWORD_PBKDF2") or "").strip()
+        if not email and not encoded:
+            return None
+        parts = encoded.split(":")
+        if not EMAIL_RE.match(email) or len(parts) != 3:
+            raise AuthStoreUnavailable(
+                "configuracao de administrador malformada")
+        try:
+            iterations = int(parts[1])
+            bytes.fromhex(parts[0])
+            bytes.fromhex(parts[2])
+        except ValueError as exc:
+            raise AuthStoreUnavailable(
+                "configuracao de administrador malformada") from exc
+        if iterations < 1_000:
+            raise AuthStoreUnavailable(
+                "configuracao de administrador malformada")
+        return {"email": email, "salt": parts[0],
+                "iterations": iterations, "password_hash": parts[2]}
+
+    @staticmethod
+    def _audit_locked(data: dict, action: str, now: int) -> None:
+        # Auditoria sem senha, token ou dado de cliente.
+        data["admin_audit"].append(
+            {"action": action, "at": now, "role": "admin"})
+        data["admin_audit"] = data["admin_audit"][-200:]
+
+    def admin_login(self, email: str, password: str,
+                    now: float | None = None) -> dict | None:
+        config = self._admin_config()
+        email = (email or "").strip().lower()
+        password = password if isinstance(password, str) else ""
+        created = int(now if now is not None else time.time())
+        if config is None:
+            _hash_password(password, b"\x00" * 16, _iterations())
+            return None
+        candidate = _hash_password(
+            password, bytes.fromhex(config["salt"]),
+            config["iterations"])
+        if email != config["email"] or not hmac.compare_digest(
+                candidate, config["password_hash"]):
+            return None
+        token = secrets.token_urlsafe(32)
+        with _lock:
+            data = self._load()
+            data["admin_sessions"] = [
+                s for s in data["admin_sessions"]
+                if int(s.get("expires_at", 0)) > created]
+            session = {
+                "token_hash": _token_digest(token),
+                "created_at": created,
+                "expires_at": created + self.ADMIN_SESSION_TTL_SECONDS,
+            }
+            data["admin_sessions"].append(session)
+            self._audit_locked(data, "admin_login", created)
+            self._save(data)
+        return {"role": "admin", "token": token,
+                "expires_at": session["expires_at"]}
+
+    def admin_session(self, token: str | None,
+                      now: float | None = None) -> dict | None:
+        if not token:
+            return None
+        current = int(now if now is not None else time.time())
+        digest = _token_digest(token)
+        with _lock:
+            data = self._load()
+            for session in data["admin_sessions"]:
+                if hmac.compare_digest(
+                        str(session.get("token_hash", "")), digest):
+                    if int(session.get("expires_at", 0)) <= current:
+                        return None
+                    return {"role": "admin",
+                            "expires_at": session.get("expires_at")}
+        return None
+
+    def admin_logout(self, token: str | None,
+                     now: float | None = None) -> bool:
+        if not token:
+            return False
+        current = int(now if now is not None else time.time())
+        digest = _token_digest(token)
+        with _lock:
+            data = self._load()
+            before = len(data["admin_sessions"])
+            data["admin_sessions"] = [
+                s for s in data["admin_sessions"]
+                if not hmac.compare_digest(
+                    str(s.get("token_hash", "")), digest)]
+            if len(data["admin_sessions"]) == before:
+                return False
+            self._audit_locked(data, "admin_logout", current)
+            self._save(data)
+            return True
+
+    def admin_tools_status(self, now: float | None = None) -> dict:
+        """Ferramentas do dono: agregados, sem dado de cliente."""
+        current = int(now if now is not None else time.time())
+        with _lock:
+            data = self._load()
+            self._audit_locked(data, "admin_tools_status", current)
+            self._save(data)
+            demos = data.get("demos", {})
+            return {
+                "role": "admin",
+                "accounts": len({u.get("account")
+                                 for u in data["users"]}),
+                "users": len(data["users"]),
+                "demo_accounts": len(demos),
+                "demo_active": sum(
+                    1 for d in demos.values()
+                    if int(d.get("expires_at", 0)) > current),
+                "admin_sessions_active": sum(
+                    1 for s in data["admin_sessions"]
+                    if int(s.get("expires_at", 0)) > current),
+                "audit_entries": len(data["admin_audit"]),
+                "demo_limits": {
+                    "days": DEMO_DAYS,
+                    "uploads": DEMO_UPLOAD_LIMIT,
+                    "questions": DEMO_QUESTION_LIMIT,
+                    "max_file_bytes": DEMO_MAX_FILE_BYTES,
+                    "access": DEMO_ACCESS_LIMIT,
+                    "devices": DEMO_DEVICE_LIMIT,
+                },
+                "answer_history_requires": "paid_cloud",
+                "client_data_access": False,
+            }
 
     # -- recuperacao de senha ---------------------------------------
     def request_password_reset(self, email: str,

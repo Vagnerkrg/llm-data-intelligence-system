@@ -35,6 +35,7 @@
         <button role="tab" data-aba="cadastrar" aria-selected="false">Cadastrar</button>
         <button role="tab" data-aba="recuperar" aria-selected="false">Recuperar senha</button>
         <button role="tab" data-aba="verificar" aria-selected="false">Verificar e-mail</button>
+        <button role="tab" data-aba="admin" aria-selected="false">Dono/administrador</button>
       </div>
 
       <form id="form-entrar">
@@ -81,6 +82,20 @@
         <label>Código recebido <input name="token" autocomplete="one-time-code"></label>
         <button type="button" id="confirmar-verificacao">Confirmar e-mail</button>
       </form>
+      <form id="form-admin" hidden>
+        <p>Área do dono/administrador, separada da conta de cliente.
+          O acesso é provisionado somente na instalação/servidor;
+          não existe senha padrão.</p>
+        <label>E-mail do dono <input name="email" type="email" required autocomplete="username"></label>
+        <label>Senha do dono <input name="password" type="password" required autocomplete="current-password"></label>
+        <button type="submit">Entrar como dono</button>
+      </form>
+    </section>
+
+    <section id="area-admin" aria-labelledby="titulo-admin" hidden>
+      <h2 id="titulo-admin">Ferramentas do dono</h2>
+      <p id="admin-uso" role="status"></p>
+      <button id="admin-sair" type="button">Sair da área do dono</button>
     </section>
 
     <section id="area-demo" aria-labelledby="titulo-demo" hidden>

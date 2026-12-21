@@ -400,6 +400,84 @@ class TestDemoCadastro(unittest.TestCase):
                                 errors="ignore").read()
                     self.assertNotIn("O total de valor em", text)
 
+    def _provision_admin(self):
+        import hashlib as _hashlib
+
+        salt = bytes.fromhex("11" * 16)
+        digest = _hashlib.pbkdf2_hmac(
+            "sha256", b"senha-dono-sintetica-123", salt, 1000)
+        os.environ["LLM_ADMIN_EMAIL"] = "dono@exemplo.example"
+        os.environ["LLM_ADMIN_PASSWORD_PBKDF2"] = (
+            f"{salt.hex()}:1000:{digest.hex()}")
+
+    def test_admin_provisionado_login_ferramentas_e_revogacao(self):
+        self._provision_admin()
+        try:
+            self._conta_demo()
+            # Cliente comum nao acessa ferramentas do dono.
+            self.assertEqual(
+                self.client.get("/api/v1/auth/admin/tools")
+                .status_code, 401)
+            wrong = self.client.post(
+                "/api/v1/auth/admin/login",
+                json={"email": "dono@exemplo.example",
+                      "password": "senha-errada-sintetica"})
+            self.assertEqual(wrong.status_code, 401)
+            # Senha do cliente nao vira admin.
+            client_as_admin = self.client.post(
+                "/api/v1/auth/admin/login",
+                json={"email": "ana@exemplo.example",
+                      "password": PASSWORD})
+            self.assertEqual(client_as_admin.status_code, 401)
+            logged = self.client.post(
+                "/api/v1/auth/admin/login",
+                json={"email": "dono@exemplo.example",
+                      "password": "senha-dono-sintetica-123"})
+            self.assertEqual(logged.status_code, 200, logged.text)
+            self.assertNotIn("senha-dono", logged.text)
+            tools = self.client.get("/api/v1/auth/admin/tools")
+            self.assertEqual(tools.status_code, 200)
+            self.assertEqual(tools.json()["demo_limits"]["days"], 15)
+            self.assertFalse(tools.json()["client_data_access"])
+            self.assertNotIn("ana@exemplo.example", tools.text)
+            out = self.client.post(
+                "/api/v1/auth/admin/logout", json={})
+            self.assertEqual(out.status_code, 200)
+            self.assertEqual(
+                self.client.get("/api/v1/auth/admin/tools")
+                .status_code, 401)
+            # Auditoria sem segredo nem dado de cliente.
+            raw = open(os.path.join(self.tmp.name, "users.json"),
+                       encoding="utf-8").read()
+            self.assertIn("admin_login", raw)
+            self.assertNotIn("senha-dono-sintetica-123", raw)
+        finally:
+            os.environ.pop("LLM_ADMIN_EMAIL", None)
+            os.environ.pop("LLM_ADMIN_PASSWORD_PBKDF2", None)
+
+    def test_admin_sem_provisionamento_nao_existe(self):
+        os.environ.pop("LLM_ADMIN_EMAIL", None)
+        os.environ.pop("LLM_ADMIN_PASSWORD_PBKDF2", None)
+        os.environ.pop("LLM_ADMIN_CONFIG_FILE", None)
+        refused = self.client.post(
+            "/api/v1/auth/admin/login",
+            json={"email": "dono@exemplo.example",
+                  "password": "qualquer-senha-sintetica"})
+        self.assertEqual(refused.status_code, 401)
+
+    def test_bloqueios_dizem_plano_necessario(self):
+        self._conta_demo()
+        for i in range(3):
+            self._upload(f"categoria;valor\na;{i}\n".encode(),
+                         f"v{i}.csv")
+        refused = self._upload(b"categoria;valor\na;9\n", "extra.csv")
+        message = refused.json()["error"]["message"]
+        self.assertIn("0 restantes", message)
+        self.assertIn("plano Pessoal ou Empresa", message)
+        page = self.client.get("/app/pergunta.html").text
+        self.assertIn("Dono/administrador", page)
+        self.assertIn("nuvem paga", page)
+
     def test_armazenamento_corrompido_falha_fechado(self):
         self._conta_demo()
         path = os.path.join(self.tmp.name, "users.json")

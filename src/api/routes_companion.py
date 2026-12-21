@@ -107,7 +107,10 @@ def _demo_device_guard(account: str, auth: UserAuthStore,
             status_code=403,
             detail={"error": "DEMO_DEVICE_LIMIT",
                     "message": "A demonstracao permite 1 celular "
-                               "pareado. Revogue o atual para trocar."})
+                               "pareado (1 de 1 usado). Revogue o "
+                               "atual para trocar ou assine o plano "
+                               "Empresa/adicional de acesso para "
+                               "mais aparelhos."})
 
 
 def _unavailable() -> HTTPException:

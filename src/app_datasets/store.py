@@ -207,7 +207,9 @@ def parse_upload(filename: str, raw: bytes) -> list[dict]:
     if not raw:
         raise ValueError("arquivo vazio")
     if len(raw) > MAX_UPLOAD_BYTES:
-        raise ValueError("arquivo acima do limite de 30 MB")
+        raise ValueError(
+            "arquivo acima do limite de 30 MB da demonstracao; "
+            "reduza o arquivo ou assine um plano pago")
     name = Path(str(filename or "")).name
     suffix = Path(name).suffix.casefold()
     if suffix == ".csv":
