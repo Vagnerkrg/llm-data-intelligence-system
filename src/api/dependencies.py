@@ -842,3 +842,14 @@ def get_user_auth_store() -> "UserAuthStore":
     from src.user_auth.store import UserAuthStore
 
     return UserAuthStore()
+
+
+def get_app_dataset_store() -> "AppDatasetStore":
+    """Conjuntos enviados pelo app, isolados por conta/contexto.
+
+    JSON atomico 0600 sob LLM_APP_DATASETS_DIR
+    (padrao data/app-datasets); instancia unica por enquanto.
+    """
+    from src.app_datasets.store import AppDatasetStore
+
+    return AppDatasetStore()

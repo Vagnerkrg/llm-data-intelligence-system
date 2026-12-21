@@ -1,0 +1,219 @@
+"use strict";
+// Sessao somente pelo cookie HttpOnly do servidor: nenhum token ou
+// senha e guardado no navegador, em URL ou em log.
+const $ = (s) => document.querySelector(s);
+let contextoAtual = "personal";
+
+function aviso(texto) { $("#aviso").textContent = texto || ""; }
+function erro(texto) {
+  const el = $("#erro");
+  el.textContent = texto || "";
+  el.hidden = !texto;
+}
+async function chamar(url, opcoes = {}) {
+  const resposta = await fetch(url, {
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", ...(opcoes.headers || {}) },
+    ...opcoes,
+  });
+  let dados = {};
+  try { dados = await resposta.json(); } catch (_) { /* sem corpo */ }
+  if (!resposta.ok) {
+    const e = new Error("falha");
+    e.status = resposta.status;
+    e.dados = dados;
+    throw e;
+  }
+  return dados;
+}
+function ocupado(form, sim) {
+  form.querySelectorAll("button").forEach((b) => { b.disabled = sim; });
+  if (sim) aviso("Carregando…");
+}
+function mensagemErro(e, padrao) {
+  if (e.status === 401) return "Sessão expirada ou dados inválidos. Entre novamente.";
+  if (e.status === 409) return "Não foi possível concluir. Confira os dados ou entre na conta.";
+  if (e.status === 422) return "Confira os campos e o arquivo enviado.";
+  if (e.status === 429) return "Muitas tentativas. Aguarde um minuto e tente de novo.";
+  if (e.status === 404) return "Envie uma planilha antes de perguntar.";
+  return padrao;
+}
+
+document.querySelectorAll("[data-aba]").forEach((botao) => {
+  botao.addEventListener("click", () => {
+    document.querySelectorAll("[data-aba]").forEach((b) =>
+      b.setAttribute("aria-selected", String(b === botao)));
+    ["entrar", "cadastrar", "recuperar", "verificar"].forEach((nome) => {
+      $("#form-" + nome).hidden = nome !== botao.dataset.aba;
+    });
+    erro("");
+  });
+});
+
+async function atualizarSessao() {
+  try {
+    const eu = await chamar("/api/v1/auth/me");
+    $("#sessao-info").textContent =
+      "Conectado: " + eu.email + " (" + eu.account + ")" +
+      (eu.email_verified ? " · e-mail verificado" : "");
+    $("#sair").hidden = false;
+    $("#area-auth").hidden = true;
+    $("#area-dados").hidden = false;
+    await listarDatasets();
+  } catch (_) {
+    $("#sessao-info").textContent = "";
+    $("#sair").hidden = true;
+    $("#area-auth").hidden = false;
+    $("#area-dados").hidden = true;
+  }
+}
+async function listarDatasets() {
+  try {
+    const dados = await chamar(
+      "/api/v1/app/datasets?context=" + contextoAtual);
+    const lista = $("#lista-datasets");
+    lista.replaceChildren();
+    dados.datasets.forEach((d) => {
+      const item = document.createElement("li");
+      item.textContent = d.source + " · " + d.rows_kept +
+        " linhas · colunas: " + d.columns.join(", ");
+      lista.append(item);
+    });
+  } catch (_) { /* lista e complementar */ }
+}
+
+$("#form-entrar").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); erro("");
+  const form = ev.target, dados = new FormData(form);
+  ocupado(form, true);
+  try {
+    await chamar("/api/v1/auth/login", { method: "POST", body: JSON.stringify({
+      email: dados.get("email"), password: dados.get("password") }) });
+    form.reset(); aviso("Login realizado.");
+    await atualizarSessao();
+  } catch (e) { erro(mensagemErro(e, "Não foi possível entrar.")); }
+  finally { ocupado(form, false); }
+});
+
+$("#form-cadastrar").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); erro("");
+  const form = ev.target, dados = new FormData(form);
+  const headers = {};
+  if (dados.get("account_key")) headers["X-API-Key"] = dados.get("account_key");
+  ocupado(form, true);
+  try {
+    await chamar("/api/v1/auth/register", { method: "POST", headers,
+      body: JSON.stringify({ account: dados.get("account"),
+        email: dados.get("email"), password: dados.get("password") }) });
+    form.reset();
+    aviso("Conta criada. Agora entre com seu e-mail e senha.");
+  } catch (e) { erro(mensagemErro(e, "Não foi possível cadastrar.")); }
+  finally { ocupado(form, false); }
+});
+
+async function solicitar(form, url, sucesso) {
+  erro("");
+  const dados = new FormData(form);
+  ocupado(form, true);
+  try {
+    await chamar(url, { method: "POST",
+      body: JSON.stringify({ email: dados.get("email") }) });
+    aviso(sucesso);
+  } catch (e) { erro(mensagemErro(e, "Não foi possível solicitar.")); }
+  finally { ocupado(form, false); }
+}
+$("#form-recuperar").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  solicitar(ev.target, "/api/v1/auth/password-reset/request",
+    "Se existir uma conta com esse e-mail, as instruções foram enviadas.");
+});
+$("#form-verificar").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  solicitar(ev.target, "/api/v1/auth/email-verification/request",
+    "Se a verificação for necessária, as instruções foram enviadas.");
+});
+$("#confirmar-recuperacao").addEventListener("click", async () => {
+  const form = $("#form-recuperar"), dados = new FormData(form);
+  erro(""); ocupado(form, true);
+  try {
+    await chamar("/api/v1/auth/password-reset/confirm", { method: "POST",
+      body: JSON.stringify({ token: dados.get("token"),
+        new_password: dados.get("new_password") }) });
+    form.reset(); aviso("Senha trocada. Entre com a nova senha.");
+    await atualizarSessao();
+  } catch (e) { erro("Código inválido ou expirado, ou senha fora do padrão."); }
+  finally { ocupado(form, false); }
+});
+$("#confirmar-verificacao").addEventListener("click", async () => {
+  const form = $("#form-verificar"), dados = new FormData(form);
+  erro(""); ocupado(form, true);
+  try {
+    await chamar("/api/v1/auth/email-verification/confirm", { method: "POST",
+      body: JSON.stringify({ token: dados.get("token") }) });
+    form.reset(); aviso("E-mail verificado.");
+  } catch (e) { erro("Código inválido ou expirado."); }
+  finally { ocupado(form, false); }
+});
+
+$("#sair").addEventListener("click", async () => {
+  try { await chamar("/api/v1/auth/logout", { method: "POST", body: "{}" }); }
+  catch (_) { /* sessao ja encerrada */ }
+  aviso("Sessão encerrada.");
+  await atualizarSessao();
+});
+
+$("#form-upload").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); erro("");
+  const form = ev.target, dados = new FormData(form);
+  const arquivo = dados.get("arquivo");
+  contextoAtual = dados.get("context");
+  ocupado(form, true);
+  try {
+    const url = "/api/v1/app/datasets?context=" + contextoAtual +
+      "&learn=" + (dados.get("learn") ? "1" : "0");
+    const resposta = await fetch(url, { method: "POST",
+      credentials: "same-origin",
+      headers: { "X-Filename": arquivo.name,
+                 "Content-Type": "application/octet-stream" },
+      body: arquivo });
+    const corpo = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) {
+      const e = new Error("falha"); e.status = resposta.status; throw e;
+    }
+    $("#resumo-upload").textContent = "Planilha recebida: " + corpo.source +
+      " · " + corpo.rows_kept + " linhas tratadas · colunas: " +
+      corpo.columns.join(", ") +
+      (corpo.learned ? " · aprendizado isolado atualizado" : "");
+    aviso("Upload concluído. Agora pergunte aos seus dados.");
+    await listarDatasets();
+  } catch (e) {
+    if (e.status === 401) await atualizarSessao();
+    erro(mensagemErro(e, "Não foi possível enviar a planilha."));
+  } finally { ocupado(form, false); }
+});
+
+$("#form-pergunta").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); erro("");
+  const form = ev.target, dados = new FormData(form);
+  ocupado(form, true);
+  try {
+    const corpo = await chamar("/api/v1/app/ask", { method: "POST",
+      body: JSON.stringify({ question: dados.get("question"),
+        context: contextoAtual }) });
+    $("#resposta-texto").textContent = corpo.answer;
+    const fontes = $("#resposta-fontes");
+    fontes.replaceChildren();
+    corpo.sources.forEach((f) => {
+      const item = document.createElement("li");
+      item.textContent = f.source + " — " + f.detail;
+      fontes.append(item);
+    });
+    $("#resposta").hidden = false;
+    aviso("");
+  } catch (e) {
+    if (e.status === 401) await atualizarSessao();
+    erro(mensagemErro(e, "Não foi possível responder agora."));
+  } finally { ocupado(form, false); }
+});
+
+atualizarSessao();

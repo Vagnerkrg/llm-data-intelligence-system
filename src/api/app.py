@@ -121,6 +121,9 @@ from src.api.routes_ui_cognitive_dashboard import (
 )
 from src.api.routes_ui_e2e_flow import router as ui_e2e_flow_router
 from src.api.routes_ui_release import router as ui_release_router
+from src.api.routes_app_datasets import (
+    router as app_datasets_router,
+)
 from src.api.routes_client_learning import (
     router as client_learning_router,
 )
@@ -599,6 +602,12 @@ app.include_router(
 # Gaps #346: cadastro/login/logout com sessao por usuario.
 app.include_router(
     user_auth_router,
+)
+
+# Gaps #346: fluxo do app (upload isolado + pergunta com fontes),
+# somente por sessao valida da propria conta.
+app.include_router(
+    app_datasets_router,
 )
 
 # Gaps #346 / #257: telas reais servidas em /app e artes oficiais
