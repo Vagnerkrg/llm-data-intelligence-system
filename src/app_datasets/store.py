@@ -26,11 +26,15 @@ from xml.etree import ElementTree
 from src.spreadsheet.pipeline import SpreadsheetPipeline
 
 CONTEXTS = ("personal", "corporate")
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-MAX_ROWS = 5000
+# Limite aprovado pelo dono em 2026-12-21 (PC e celular): 30 MB por
+# arquivo, ate 20.000 linhas e 50 colunas. A leitura e incremental e
+# para no limite, para proteger a memoria do servidor (Moto G7).
+MAX_UPLOAD_BYTES = 30 * 1024 * 1024
+MAX_ROWS = 20000
 MAX_COLUMNS = 50
 MAX_CELL_CHARS = 2000
-MAX_XLSX_UNCOMPRESSED = 25 * 1024 * 1024
+MAX_XLSX_UNCOMPRESSED = 90 * 1024 * 1024
+MAX_XLSX_ENTRIES = 200
 _lock = threading.Lock()
 
 
@@ -45,8 +49,11 @@ def _norm(text) -> str:
 
 
 def _headers(raw) -> list[str]:
+    if len(raw) > MAX_COLUMNS:
+        raise ValueError(
+            f"planilha acima do limite de {MAX_COLUMNS} colunas")
     headers, seen = [], {}
-    for i, value in enumerate(raw[:MAX_COLUMNS]):
+    for i, value in enumerate(raw):
         name = re.sub(r"\s+", " ", str(value or "").strip()) or f"coluna_{i + 1}"
         name = name[:120]
         if name in seen:
@@ -60,26 +67,34 @@ def _headers(raw) -> list[str]:
     return headers
 
 
+def _row_dict(headers, raw) -> dict:
+    if len(raw) > MAX_COLUMNS:
+        raise ValueError(
+            f"planilha acima do limite de {MAX_COLUMNS} colunas")
+    row = {}
+    for i, header in enumerate(headers):
+        value = raw[i] if i < len(raw) else ""
+        if isinstance(value, str):
+            value = value[:MAX_CELL_CHARS]
+        row[header] = value
+    return row
+
+
 def _rows_from_grid(grid) -> list[dict]:
     grid = [row for row in grid if any(str(c or "").strip() for c in row)]
     if len(grid) < 2:
         raise ValueError("planilha precisa de cabecalho e ao menos uma linha")
-    headers = _headers(grid[0])
-    rows = []
-    for raw in grid[1:MAX_ROWS + 1]:
-        row = {}
-        for i, header in enumerate(headers):
-            value = raw[i] if i < len(raw) else ""
-            if isinstance(value, str):
-                value = value[:MAX_CELL_CHARS]
-            row[header] = value
-        rows.append(row)
     if len(grid) - 1 > MAX_ROWS:
-        raise ValueError("planilha acima do limite de linhas")
-    return rows
+        raise ValueError(
+            f"planilha acima do limite de {MAX_ROWS} linhas")
+    headers = _headers(grid[0])
+    return [_row_dict(headers, raw) for raw in grid[1:]]
 
 
 def parse_csv(raw: bytes) -> list[dict]:
+    """Leitura incremental: para ao passar do limite de linhas."""
+    if b"\x00" in raw[:65536]:
+        raise ValueError("arquivo CSV invalido")
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -89,7 +104,22 @@ def parse_csv(raw: bytes) -> list[dict]:
         dialect = csv.Sniffer().sniff(sample, delimiters=";,\t|")
     except csv.Error:
         dialect = csv.excel
-    return _rows_from_grid(list(csv.reader(io.StringIO(text), dialect)))
+    headers = None
+    rows = []
+    for raw_row in csv.reader(io.StringIO(text), dialect):
+        if not any(str(c or "").strip() for c in raw_row):
+            continue
+        if headers is None:
+            headers = _headers(raw_row)
+            continue
+        if len(rows) >= MAX_ROWS:
+            raise ValueError(
+                f"planilha acima do limite de {MAX_ROWS} linhas")
+        rows.append(_row_dict(headers, raw_row))
+    if headers is None or not rows:
+        raise ValueError(
+            "planilha precisa de cabecalho e ao menos uma linha")
+    return rows
 
 
 def _col_index(ref: str) -> int:
@@ -107,10 +137,17 @@ def parse_xlsx(raw: bytes) -> list[dict]:
         archive = zipfile.ZipFile(io.BytesIO(raw))
     except zipfile.BadZipFile:
         raise ValueError("arquivo XLSX invalido") from None
-    total = sum(info.file_size for info in archive.infolist())
+    infos = archive.infolist()
+    if len(infos) > MAX_XLSX_ENTRIES:
+        raise ValueError("arquivo XLSX invalido")
+    total = sum(info.file_size for info in infos)
     if total > MAX_XLSX_UNCOMPRESSED:
         raise ValueError("arquivo XLSX acima do limite descompactado")
     names = set(archive.namelist())
+    # Conteudo, nao so extensao: pacote XLSX real tem estes membros.
+    if "[Content_Types].xml" not in names or (
+            "xl/workbook.xml" not in names):
+        raise ValueError("arquivo XLSX invalido")
     shared = []
     if "xl/sharedStrings.xml" in names:
         root = ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
@@ -156,9 +193,13 @@ def parse_xlsx(raw: bytes) -> list[dict]:
                     pass
             cells[idx] = value
         if cells:
+            if max(cells) + 1 > MAX_COLUMNS:
+                raise ValueError(
+                    f"planilha acima do limite de {MAX_COLUMNS} colunas")
             grid.append([cells.get(i, "") for i in range(max(cells) + 1)])
         if len(grid) > MAX_ROWS + 1:
-            raise ValueError("planilha acima do limite de linhas")
+            raise ValueError(
+                f"planilha acima do limite de {MAX_ROWS} linhas")
     return _rows_from_grid(grid)
 
 
@@ -166,7 +207,9 @@ def parse_upload(filename: str, raw: bytes) -> list[dict]:
     if not raw:
         raise ValueError("arquivo vazio")
     if len(raw) > MAX_UPLOAD_BYTES:
-        raise ValueError("arquivo acima do limite de 5 MB")
+        raise ValueError(
+            "arquivo acima do limite de 30 MB da demonstracao; "
+            "reduza o arquivo ou assine um plano pago")
     name = Path(str(filename or "")).name
     suffix = Path(name).suffix.casefold()
     if suffix == ".csv":

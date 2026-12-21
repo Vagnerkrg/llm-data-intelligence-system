@@ -16,9 +16,20 @@ from src.api.auth import session_user_from_request
 from src.api.dependencies import (
     get_app_dataset_store,
     get_client_learning_store,
+    get_user_auth_store,
 )
-from src.app_datasets.store import MAX_UPLOAD_BYTES, AppDatasetStore
+from src.app_datasets.store import (
+    MAX_UPLOAD_BYTES,
+    AppDatasetStore,
+    parse_upload,
+)
+from src.answer_history.policy import answer_history_status
 from src.client_learning.store import ClientLearningStore
+from src.user_auth.store import (
+    AuthStoreUnavailable,
+    DemoLimitExceeded,
+    UserAuthStore,
+)
 
 router = APIRouter()
 
@@ -39,6 +50,19 @@ def _invalid(message: str) -> HTTPException:
         detail={"error": "VALIDATION_ERROR", "message": message})
 
 
+def _demo_error(exc: DemoLimitExceeded) -> HTTPException:
+    return HTTPException(
+        status_code=403,
+        detail={"error": exc.code, "message": exc.message})
+
+
+def _unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail={"error": "SERVICE_UNAVAILABLE",
+                "message": "Service unavailable."})
+
+
 class AppAskBody(BaseModel):
     question: str
     context: str = "personal"
@@ -51,27 +75,54 @@ async def upload_dataset(
         x_filename: str | None = Header(default=None),
         store: AppDatasetStore = Depends(get_app_dataset_store),
         learning: ClientLearningStore = Depends(
-            get_client_learning_store)):
+            get_client_learning_store),
+        auth: UserAuthStore = Depends(get_user_auth_store)):
     user = _user(request)
-    raw = await request.body()
-    if len(raw) > MAX_UPLOAD_BYTES:
-        raise _invalid("arquivo acima do limite de 5 MB")
+    # Leitura em partes com teto: corpo acima de 30 MB e recusado
+    # sem acumular arquivo ilimitado na memoria do servidor.
+    chunks, total = [], 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > MAX_UPLOAD_BYTES:
+            raise _invalid(
+                "arquivo acima do limite de 30 MB da demonstracao; "
+                "reduza o arquivo ou assine um plano pago")
+        chunks.append(chunk)
+    raw = b"".join(chunks)
+    try:
+        # Valida tipo/conteudo/limites antes de consumir credito:
+        # upload recusado nao consome a demonstracao.
+        parse_upload(x_filename or "", raw)
+        auth.check_demo(user["account"], "upload")
+    except DemoLimitExceeded as exc:
+        raise _demo_error(exc) from None
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+    except ValueError as exc:
+        raise _invalid(str(exc)) from exc
+    try:
+        demo = auth.reserve_upload(user["account"])
+    except DemoLimitExceeded as exc:
+        raise _demo_error(exc) from None
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
     try:
         summary = store.ingest(
             user["account"], context, x_filename or "", raw)
     except ValueError as exc:
+        auth.release_upload(user["account"])
         raise _invalid(str(exc)) from exc
     learned = False
     if learn == 1:
         # Opt-in explicito da tela: perfil (sem linhas brutas) entra
         # no aprendizado isolado desta conta/contexto.
-        from src.app_datasets.store import parse_upload
         rows = parse_upload(x_filename or "", raw)
         learning.set_consent(user["account"], context, True)
         result = learning.ingest_spreadsheet(
             user["account"], context, summary["source"], rows)
         learned = bool(result.get("learned"))
-    return {**summary, "context": context, "learned": learned}
+    return {**summary, "context": context, "learned": learned,
+            "demo": demo}
 
 
 @router.get("/api/v1/app/datasets")
@@ -99,6 +150,8 @@ def delete_dataset(
             status_code=404,
             detail={"error": "NOT_FOUND",
                     "message": "Dataset not found."})
+    # Excluir nao devolve credito de upload da demonstracao
+    # (devolver permitiria abuso por exclusao/reenvio).
     return {"deleted": True}
 
 
@@ -107,18 +160,33 @@ def app_ask(
         body: AppAskBody, request: Request,
         store: AppDatasetStore = Depends(get_app_dataset_store),
         learning: ClientLearningStore = Depends(
-            get_client_learning_store)):
+            get_client_learning_store),
+        auth: UserAuthStore = Depends(get_user_auth_store)):
     user = _user(request)
+    try:
+        auth.check_demo(user["account"], "question")
+    except DemoLimitExceeded as exc:
+        raise _demo_error(exc) from None
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
     try:
         result = store.ask(user["account"], body.context,
                            body.question, body.dataset_id)
     except ValueError as exc:
         raise _invalid(str(exc)) from exc
     if result is None:
+        # Sem base: pergunta recusada nao consome credito.
         raise HTTPException(
             status_code=404,
             detail={"error": "NOT_FOUND",
                     "message": "Envie uma planilha antes de perguntar."})
+    result["answer_history"] = answer_history_status()
+    try:
+        result["demo"] = auth.consume_question(user["account"])
+    except DemoLimitExceeded as exc:
+        raise _demo_error(exc) from None
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
     try:
         learning.record_question(
             user["account"], body.context, body.question)

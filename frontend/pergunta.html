@@ -35,6 +35,7 @@
         <button role="tab" data-aba="cadastrar" aria-selected="false">Cadastrar</button>
         <button role="tab" data-aba="recuperar" aria-selected="false">Recuperar senha</button>
         <button role="tab" data-aba="verificar" aria-selected="false">Verificar e-mail</button>
+        <button role="tab" data-aba="admin" aria-selected="false">Dono/administrador</button>
       </div>
 
       <form id="form-entrar">
@@ -44,13 +45,27 @@
       </form>
 
       <form id="form-cadastrar" hidden>
-        <label>Conta <input name="account" required autocomplete="organization"></label>
+        <p>Demonstração gratuita de 15 dias: 3 uploads, 30 perguntas,
+          arquivo de até 30 MB, 1 acesso e 1 celular pareado.</p>
+        <label>Nome completo <input name="name" required autocomplete="name"></label>
+        <label>Tipo de conta
+          <select name="account_type" id="tipo-conta" required>
+            <option value="pessoal">Pessoal</option>
+            <option value="empresa">Empresa</option>
+          </select></label>
+        <label>Empresa <span id="empresa-obrigatoria">(opcional para conta pessoal)</span>
+          <input name="company" id="campo-empresa" autocomplete="organization"></label>
+        <label>Conta <input name="account" required autocomplete="username"></label>
         <label>E-mail <input name="email" type="email" required autocomplete="email"></label>
         <label>Senha (mínimo 10 caracteres)
           <input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+        <label>Confirmar senha
+          <input name="password_confirmation" type="password" required minlength="10" autocomplete="new-password"></label>
+        <label class="check"><input name="terms_accepted" type="checkbox" required>
+          Aceito os termos de uso e a política de privacidade.</label>
         <label>Código da conta (se foi fornecido)
           <input name="account_key" type="password" autocomplete="off"></label>
-        <button type="submit">Criar conta</button>
+        <button type="submit">Criar conta e iniciar demonstração</button>
       </form>
 
       <form id="form-recuperar" hidden>
@@ -67,6 +82,29 @@
         <label>Código recebido <input name="token" autocomplete="one-time-code"></label>
         <button type="button" id="confirmar-verificacao">Confirmar e-mail</button>
       </form>
+      <form id="form-admin" hidden>
+        <p>Área do dono/administrador, separada da conta de cliente.
+          O acesso é provisionado somente na instalação/servidor;
+          não existe senha padrão.</p>
+        <label>E-mail do dono <input name="email" type="email" required autocomplete="username"></label>
+        <label>Senha do dono <input name="password" type="password" required autocomplete="current-password"></label>
+        <button type="submit">Entrar como dono</button>
+      </form>
+    </section>
+
+    <section id="area-admin" aria-labelledby="titulo-admin" hidden>
+      <h2 id="titulo-admin">Ferramentas do dono</h2>
+      <p id="admin-uso" role="status"></p>
+      <h3>Clientes cadastrados (somente dono)</h3>
+      <label>Buscar cliente <input id="admin-busca" maxlength="100"></label>
+      <button id="admin-buscar" type="button">Buscar</button>
+      <ul id="admin-clientes"></ul>
+      <button id="admin-sair" type="button">Sair da área do dono</button>
+    </section>
+
+    <section id="area-demo" aria-labelledby="titulo-demo" hidden>
+      <h2 id="titulo-demo">Sua demonstração</h2>
+      <p id="demo-uso" role="status"></p>
     </section>
 
     <section id="area-dados" aria-labelledby="titulo-dados" hidden>
@@ -77,7 +115,7 @@
             <option value="personal">Pessoal</option>
             <option value="corporate">Corporativo</option>
           </select></label>
-        <label>Arquivo CSV ou XLSX (até 5 MB)
+        <label>Arquivo CSV ou XLSX (até 30 MB, 20.000 linhas, 50 colunas)
           <input name="arquivo" type="file" accept=".csv,.xlsx" required></label>
         <label class="check"><input name="learn" type="checkbox">
           Permitir aprendizado isolado desta conta (perfil da planilha,
@@ -94,6 +132,11 @@
                  placeholder="Ex.: qual o total de valor por categoria?"></label>
         <button type="submit">Perguntar</button>
       </form>
+      <p>Respostas guardadas somente na nuvem paga: nesta
+        demonstração a resposta fica só nesta sessão e fechar ou
+        encerrar a sessão pode perdê-la. Histórico, busca posterior,
+        sincronização entre aparelhos e exportação completa exigem
+        nuvem paga e seu consentimento explícito.</p>
       <article id="resposta" hidden>
         <h3>Resposta</h3>
         <p id="resposta-texto"></p>

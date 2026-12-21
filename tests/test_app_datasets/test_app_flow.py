@@ -53,6 +53,8 @@ def _xlsx() -> bytes:
         "</sheetData></worksheet>")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("xl/workbook.xml", "<workbook/>")
         archive.writestr("xl/worksheets/sheet1.xml", sheet)
     return buf.getvalue()
 
@@ -216,7 +218,7 @@ class TestAppFlow(unittest.TestCase):
 
     def test_limite_de_tamanho_no_parser(self):
         with self.assertRaises(ValueError):
-            parse_upload("grande.csv", b"a\n" + b"1\n" * 3_000_000)
+            parse_upload("grande.csv", b"a\n" + b"1\n" * 16_000_000)
 
     def test_logout_revoga_acesso_ao_fluxo(self):
         self._conta()

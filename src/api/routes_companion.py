@@ -25,10 +25,18 @@ from src.api.auth import session_user_from_request
 from src.api.dependencies import (
     get_app_dataset_store,
     get_companion_store,
+    get_user_auth_store,
 )
 from src.app_datasets.store import AppDatasetStore
+from src.answer_history.policy import answer_history_status
 from src.companion.pairing import COMPANION_LABEL
 from src.companion.store import CompanionStore, CompanionStoreUnavailable
+from src.user_auth.store import (
+    DEMO_DEVICE_LIMIT,
+    AuthStoreUnavailable,
+    DemoLimitExceeded,
+    UserAuthStore,
+)
 
 router = APIRouter()
 
@@ -78,6 +86,33 @@ def _generic(status: int = 401) -> HTTPException:
                 "message": "Convite invalido, expirado ou ja utilizado."})
 
 
+def _demo_device_guard(account: str, auth: UserAuthStore,
+                       store: CompanionStore) -> None:
+    """Demonstracao: 1 celular pareado. Legado: sem novo limite."""
+    try:
+        status = auth.demo_status(account)
+        auth.check_demo(account, "device")
+    except DemoLimitExceeded as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"error": exc.code, "message": exc.message}) from None
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+    if status is None:
+        return
+    active = [d for d in store.list_devices(account)
+              if not d.get("revoked")]
+    if len(active) >= DEMO_DEVICE_LIMIT:
+        raise HTTPException(
+            status_code=403,
+            detail={"error": "DEMO_DEVICE_LIMIT",
+                    "message": "A demonstracao permite 1 celular "
+                               "pareado (1 de 1 usado). Revogue o "
+                               "atual para trocar ou assine o plano "
+                               "Empresa/adicional de acesso para "
+                               "mais aparelhos."})
+
+
 def _unavailable() -> HTTPException:
     return HTTPException(
         status_code=503,
@@ -112,9 +147,11 @@ class CompanionAskBody(BaseModel):
 @router.post("/api/v1/companion/invites", status_code=201)
 def create_invite(
         body: InviteBody, request: Request,
-        store: CompanionStore = Depends(get_companion_store)):
+        store: CompanionStore = Depends(get_companion_store),
+        auth: UserAuthStore = Depends(get_user_auth_store)):
     user = _user(request)
     _rate_limit(f"invite:{user['account']}", INVITE_LIMIT_PER_MINUTE)
+    _demo_device_guard(user["account"], auth, store)
     try:
         return store.create_invite(user["account"], body.context)
     except ValueError as exc:
@@ -151,8 +188,10 @@ def list_pending(request: Request,
 
 @router.post("/api/v1/companion/invites/{pairing_id}/approve")
 def approve(pairing_id: str, request: Request,
-            store: CompanionStore = Depends(get_companion_store)):
+            store: CompanionStore = Depends(get_companion_store),
+            auth: UserAuthStore = Depends(get_user_auth_store)):
     user = _user(request)
+    _demo_device_guard(user["account"], auth, store)
     try:
         result = store.approve(pairing_id, user["account"])
     except PermissionError as exc:
@@ -208,8 +247,17 @@ def status(request: Request,
 def companion_ask(
         body: CompanionAskBody, request: Request,
         store: CompanionStore = Depends(get_companion_store),
-        datasets: AppDatasetStore = Depends(get_app_dataset_store)):
+        datasets: AppDatasetStore = Depends(get_app_dataset_store),
+        auth: UserAuthStore = Depends(get_user_auth_store)):
     device = _device(request, store)
+    try:
+        auth.check_demo(device["owner_id"], "question")
+    except DemoLimitExceeded as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"error": exc.code, "message": exc.message}) from None
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
     if body.context != device["context"]:
         raise _generic(403)
     try:
@@ -225,4 +273,13 @@ def companion_ask(
             status_code=404,
             detail={"error": "NOT_FOUND",
                     "message": "Envie uma planilha antes de perguntar."})
+    result["answer_history"] = answer_history_status()
+    try:
+        result["demo"] = auth.consume_question(device["owner_id"])
+    except DemoLimitExceeded as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"error": exc.code, "message": exc.message}) from None
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
     return result

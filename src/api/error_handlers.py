@@ -185,13 +185,22 @@ async def http_exception_handler(
         )
         else "Request could not be processed."
     )
+    public_code = code_by_status.get(exc.status_code, "API_ERROR")
+    # Mensagens claras e seguras voltadas ao usuario (limites da
+    # demonstracao e validacao de arquivo/cadastro): somente codigo
+    # conhecido + mensagem curta, nunca detalhe arbitrario.
+    if isinstance(exc.detail, dict):
+        detail_code = str(exc.detail.get("error") or "")
+        detail_message = str(exc.detail.get("message") or "")
+        if (detail_code.startswith("DEMO_")
+                or detail_code == "VALIDATION_ERROR") and (
+                0 < len(detail_message) <= 300):
+            public_code = detail_code
+            public_message = detail_message
 
     return _response(
         status_code=exc.status_code,
-        code=code_by_status.get(
-            exc.status_code,
-            "API_ERROR",
-        ),
+        code=public_code,
         category=category_by_status.get(
             exc.status_code,
             "internal",
