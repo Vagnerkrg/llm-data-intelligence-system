@@ -38,6 +38,7 @@ from src.user_auth.store import (  # noqa: E402
     DEMO_DAYS,
     DEMO_QUESTION_LIMIT,
     DEMO_UPLOAD_LIMIT,
+    TERMS_VERSION,
     UserAuthStore,
 )
 
@@ -58,6 +59,7 @@ def _body(account="demo-a", email="ana@exemplo.example",
         "password_confirmation": confirmation, "name": name,
         "company": company, "account_type": account_type,
         "terms_accepted": terms,
+        "terms_version": TERMS_VERSION,
     }
 
 
@@ -364,6 +366,29 @@ class TestDemoCadastro(unittest.TestCase):
         self.assertIn("terms_accepted", script)
         self.assertIn("mostrarDemo", script)
         self.assertNotIn("localStorage", script)
+
+    def test_termos_link_versao_e_aceite_registrado(self):
+        page = self.client.get("/app/pergunta.html").text
+        self.assertIn('href="termos.html"', page)
+        self.assertIn(TERMS_VERSION, page)
+        termos = self.client.get("/app/termos.html")
+        self.assertEqual(termos.status_code, 200)
+        for trecho in ("15 dias", "Sem fidelidade", "LGPD",
+                       "nuvem paga", "IA pode errar", TERMS_VERSION):
+            self.assertIn(trecho, termos.text)
+        self.assertEqual(self._register().status_code, 201)
+        with open(self.tmp.name + "/users.json",
+                  encoding="utf-8") as fh:
+            stored = json.load(fh)
+        user = stored["users"][0]
+        self.assertEqual(user["terms_version"], TERMS_VERSION)
+        self.assertIsInstance(user["terms_accepted_at"], int)
+
+    def test_versao_antiga_dos_termos_recusada(self):
+        body = _body()
+        body["terms_version"] = "2026-12-21"
+        sent = self.client.post("/api/v1/auth/register", json=body)
+        self.assertEqual(sent.status_code, 422)
 
     def test_resposta_nao_salva_sem_nuvem_paga_consentimento(self):
         from src.answer_history.policy import (

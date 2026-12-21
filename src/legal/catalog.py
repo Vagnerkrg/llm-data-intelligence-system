@@ -9,6 +9,9 @@ fluxo confirmado e isolado por conta.
 """
 from __future__ import annotations
 
+TERMS_VERSION = "2026-12-21.1"
+TERMS_DATE = "2026-12-21"
+TERMS_PATH = "frontend/termos.html"
 DOCUMENTS = ("termos_uso", "privacidade_lgpd",
              "cancelamento_reembolso", "suporte_sla_beta")
 SUPPORT_CHANNEL = "email_profissional_site"

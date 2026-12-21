@@ -50,7 +50,8 @@ DEMO_QUESTION_LIMIT = 30
 DEMO_MAX_FILE_BYTES = 30 * 1024 * 1024
 DEMO_ACCESS_LIMIT = 1
 DEMO_DEVICE_LIMIT = 1
-TERMS_VERSION = "2026-12-21"
+TERMS_VERSION = "2026-12-21.1"
+TERMS_DATE = "2026-12-21"
 ACCOUNT_TYPES = {"personal": "personal", "pessoal": "personal",
                  "company": "company", "empresa": "company"}
 
@@ -100,6 +101,9 @@ def validate_profile(profile: dict | None) -> dict:
     if profile.get("terms_accepted") is not True:
         raise ValueError(
             "aceite dos termos e da privacidade obrigatorio")
+    if profile.get("terms_version") != TERMS_VERSION:
+        raise ValueError(
+            "versao dos termos desatualizada: leia e aceite a atual")
     return {"name": name, "company": company,
             "account_type": account_type}
 

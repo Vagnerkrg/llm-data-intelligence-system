@@ -229,7 +229,8 @@ class TestUserAuth(unittest.TestCase):
                   "password": PASSWORD,
                   "password_confirmation": PASSWORD,
                   "name": "Ana Sintetica", "company": "Empresa Exemplo",
-                  "account_type": "empresa", "terms_accepted": True})
+                  "account_type": "empresa", "terms_accepted": True,
+                  "terms_version": "2026-12-21.1"})
         self.assertEqual(created.status_code, 201)
         self.assertEqual(created.json()["demo"]["days"], 15)
 

@@ -96,6 +96,7 @@ class RegisterBody(BaseModel):
     account_type: str | None = None
     password_confirmation: str | None = None
     terms_accepted: bool = False
+    terms_version: str | None = None
 
 
 class LoginBody(BaseModel):
@@ -250,6 +251,7 @@ def register(body: RegisterBody, request: Request,
             "account_type": body.account_type,
             "password_confirmation": body.password_confirmation,
             "terms_accepted": body.terms_accepted,
+            "terms_version": body.terms_version,
         }
     try:
         user = store.register(

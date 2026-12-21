@@ -206,7 +206,8 @@ $("#form-cadastrar").addEventListener("submit", async (ev) => {
         password_confirmation: dados.get("password_confirmation"),
         name: dados.get("name"), company: dados.get("company"),
         account_type: dados.get("account_type"),
-        terms_accepted: true }) });
+        terms_accepted: true,
+        terms_version: "2026-12-21.1" }) });
     form.reset(); ajustarEmpresa();
     aviso("Conta criada. Demonstração de 15 dias iniciada: " +
       "3 uploads e 30 perguntas. Agora entre com seu e-mail e senha.");
