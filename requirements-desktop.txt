@@ -1,5 +1,0 @@
-# Dependências só do app PC nativo (#259) — fora do servidor/SaaS.
-# Versões a fixar (pin) após o primeiro build provado em Windows (#249);
-# não inventar versão sem testar.
-pywebview
-pyinstaller
