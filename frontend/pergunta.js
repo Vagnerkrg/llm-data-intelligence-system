@@ -30,7 +30,27 @@ function ocupado(form, sim) {
   form.querySelectorAll("button").forEach((b) => { b.disabled = sim; });
   if (sim) aviso("Carregando…");
 }
+function mostrarDemo(demo) {
+  const area = $("#area-demo");
+  if (!demo) { area.hidden = true; return; }
+  area.hidden = false;
+  const fim = new Date(demo.expires_at * 1000)
+    .toLocaleDateString("pt-BR");
+  $("#demo-uso").textContent = demo.active
+    ? "Demonstração de 15 dias até " + fim + ": restam " +
+      demo.uploads_remaining + " de 3 uploads e " +
+      demo.questions_remaining + " de 30 perguntas. Arquivo de " +
+      "até 30 MB, 1 acesso e 1 celular pareado. Excluir planilha " +
+      "não devolve crédito de upload."
+    : "Sua demonstração de 15 dias terminou em " + fim +
+      ". Assine um plano para continuar.";
+}
 function mensagemErro(e, padrao) {
+  const detalhe = e.dados && (e.dados.error || e.dados.detail);
+  if (detalhe && detalhe.message &&
+      (e.status === 403 || e.status === 422)) {
+    return detalhe.message;
+  }
   if (e.status === 401) return "Sessão expirada ou dados inválidos. Entre novamente.";
   if (e.status === 409) return "Não foi possível concluir. Confira os dados ou entre na conta.";
   if (e.status === 422) return "Confira os campos e o arquivo enviado.";
@@ -57,6 +77,7 @@ async function atualizarSessao() {
       "Conectado: " + eu.email + " (" + eu.account + ")" +
       (eu.email_verified ? " · e-mail verificado" : "");
     $("#sair").hidden = false;
+    mostrarDemo(eu.demo);
     $("#area-auth").hidden = true;
     $("#area-dados").hidden = false;
     $("#area-celular").hidden = false;
@@ -65,6 +86,7 @@ async function atualizarSessao() {
   } catch (_) {
     $("#sessao-info").textContent = "";
     $("#sair").hidden = true;
+    mostrarDemo(null);
     $("#area-auth").hidden = false;
     $("#area-dados").hidden = true;
     $("#area-celular").hidden = true;
@@ -98,18 +120,41 @@ $("#form-entrar").addEventListener("submit", async (ev) => {
   finally { ocupado(form, false); }
 });
 
+const tipoConta = $("#tipo-conta");
+function ajustarEmpresa() {
+  const empresa = tipoConta.value === "empresa";
+  $("#campo-empresa").required = empresa;
+  $("#empresa-obrigatoria").textContent = empresa
+    ? "(obrigatória para conta empresa)"
+    : "(opcional para conta pessoal)";
+}
+tipoConta.addEventListener("change", ajustarEmpresa);
+ajustarEmpresa();
+
 $("#form-cadastrar").addEventListener("submit", async (ev) => {
   ev.preventDefault(); erro("");
   const form = ev.target, dados = new FormData(form);
+  if (dados.get("password") !== dados.get("password_confirmation")) {
+    erro("A confirmação de senha não confere."); return;
+  }
+  if (!dados.get("terms_accepted")) {
+    erro("Aceite os termos de uso e a política de privacidade.");
+    return;
+  }
   const headers = {};
   if (dados.get("account_key")) headers["X-API-Key"] = dados.get("account_key");
   ocupado(form, true);
   try {
     await chamar("/api/v1/auth/register", { method: "POST", headers,
       body: JSON.stringify({ account: dados.get("account"),
-        email: dados.get("email"), password: dados.get("password") }) });
-    form.reset();
-    aviso("Conta criada. Agora entre com seu e-mail e senha.");
+        email: dados.get("email"), password: dados.get("password"),
+        password_confirmation: dados.get("password_confirmation"),
+        name: dados.get("name"), company: dados.get("company"),
+        account_type: dados.get("account_type"),
+        terms_accepted: true }) });
+    form.reset(); ajustarEmpresa();
+    aviso("Conta criada. Demonstração de 15 dias iniciada: " +
+      "3 uploads e 30 perguntas. Agora entre com seu e-mail e senha.");
   } catch (e) { erro(mensagemErro(e, "Não foi possível cadastrar.")); }
   finally { ocupado(form, false); }
 });
@@ -169,6 +214,9 @@ $("#form-upload").addEventListener("submit", async (ev) => {
   ev.preventDefault(); erro("");
   const form = ev.target, dados = new FormData(form);
   const arquivo = dados.get("arquivo");
+  if (arquivo.size > 30 * 1024 * 1024) {
+    erro("Arquivo acima do limite de 30 MB."); return;
+  }
   contextoAtual = dados.get("context");
   ocupado(form, true);
   try {
@@ -181,8 +229,10 @@ $("#form-upload").addEventListener("submit", async (ev) => {
       body: arquivo });
     const corpo = await resposta.json().catch(() => ({}));
     if (!resposta.ok) {
-      const e = new Error("falha"); e.status = resposta.status; throw e;
+      const e = new Error("falha"); e.status = resposta.status;
+      e.dados = corpo; throw e;
     }
+    mostrarDemo(corpo.demo);
     $("#resumo-upload").textContent = "Planilha recebida: " + corpo.source +
       " · " + corpo.rows_kept + " linhas tratadas · colunas: " +
       corpo.columns.join(", ") +
@@ -211,6 +261,7 @@ $("#form-pergunta").addEventListener("submit", async (ev) => {
       item.textContent = f.source + " — " + f.detail;
       fontes.append(item);
     });
+    mostrarDemo(corpo.demo);
     $("#resposta").hidden = false;
     aviso("");
   } catch (e) {

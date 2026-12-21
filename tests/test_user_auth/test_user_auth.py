@@ -221,7 +221,17 @@ class TestUserAuth(unittest.TestCase):
 
     def test_cadastro_aberto_so_com_opt_in_explicito(self):
         os.environ["LLM_ALLOW_OPEN_REGISTRATION"] = "1"
-        self.assertEqual(self._register(key=None).status_code, 201)
+        # Cadastro aberto exige cadastro completo + termos.
+        self.assertEqual(self._register(key=None).status_code, 422)
+        created = self.client.post(
+            "/api/v1/auth/register",
+            json={"account": "conta-a", "email": "ana@empresa.example",
+                  "password": PASSWORD,
+                  "password_confirmation": PASSWORD,
+                  "name": "Ana Sintetica", "company": "Empresa Exemplo",
+                  "account_type": "empresa", "terms_accepted": True})
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.json()["demo"]["days"], 15)
 
     def test_config_malformada_falha_fechado(self):
         os.environ["LLM_ALLOW_OPEN_REGISTRATION"] = "talvez"

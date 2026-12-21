@@ -9,8 +9,8 @@ navegador, em URL ou em log.
 Rotas do fluxo (somente sessao valida; a conta vem da sessao):
 
 - `POST /api/v1/app/datasets?context=personal|corporate&learn=0|1`
-  com o arquivo binario no corpo e `X-Filename`. Limites: 5 MB,
-  5.000 linhas, 50 colunas. XLSX le a aba principal com a biblioteca
+  com o arquivo binario no corpo e `X-Filename`. Limites: 30 MB,
+  20.000 linhas, 50 colunas (ver docs/demo-cadastro). XLSX le a aba principal com a biblioteca
   padrao. `learn=1` e o opt-in explicito para o perfil entrar no
   aprendizado isolado da conta/contexto.
 - `GET /api/v1/app/datasets` lista os conjuntos da propria conta.

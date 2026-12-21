@@ -44,13 +44,27 @@
       </form>
 
       <form id="form-cadastrar" hidden>
-        <label>Conta <input name="account" required autocomplete="organization"></label>
+        <p>Demonstração gratuita de 15 dias: 3 uploads, 30 perguntas,
+          arquivo de até 30 MB, 1 acesso e 1 celular pareado.</p>
+        <label>Nome completo <input name="name" required autocomplete="name"></label>
+        <label>Tipo de conta
+          <select name="account_type" id="tipo-conta" required>
+            <option value="pessoal">Pessoal</option>
+            <option value="empresa">Empresa</option>
+          </select></label>
+        <label>Empresa <span id="empresa-obrigatoria">(opcional para conta pessoal)</span>
+          <input name="company" id="campo-empresa" autocomplete="organization"></label>
+        <label>Conta <input name="account" required autocomplete="username"></label>
         <label>E-mail <input name="email" type="email" required autocomplete="email"></label>
         <label>Senha (mínimo 10 caracteres)
           <input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+        <label>Confirmar senha
+          <input name="password_confirmation" type="password" required minlength="10" autocomplete="new-password"></label>
+        <label class="check"><input name="terms_accepted" type="checkbox" required>
+          Aceito os termos de uso e a política de privacidade.</label>
         <label>Código da conta (se foi fornecido)
           <input name="account_key" type="password" autocomplete="off"></label>
-        <button type="submit">Criar conta</button>
+        <button type="submit">Criar conta e iniciar demonstração</button>
       </form>
 
       <form id="form-recuperar" hidden>
@@ -69,6 +83,11 @@
       </form>
     </section>
 
+    <section id="area-demo" aria-labelledby="titulo-demo" hidden>
+      <h2 id="titulo-demo">Sua demonstração</h2>
+      <p id="demo-uso" role="status"></p>
+    </section>
+
     <section id="area-dados" aria-labelledby="titulo-dados" hidden>
       <h2 id="titulo-dados">Sua planilha</h2>
       <form id="form-upload">
@@ -77,7 +96,7 @@
             <option value="personal">Pessoal</option>
             <option value="corporate">Corporativo</option>
           </select></label>
-        <label>Arquivo CSV ou XLSX (até 5 MB)
+        <label>Arquivo CSV ou XLSX (até 30 MB, 20.000 linhas, 50 colunas)
           <input name="arquivo" type="file" accept=".csv,.xlsx" required></label>
         <label class="check"><input name="learn" type="checkbox">
           Permitir aprendizado isolado desta conta (perfil da planilha,

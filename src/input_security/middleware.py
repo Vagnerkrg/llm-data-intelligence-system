@@ -63,6 +63,13 @@ class InputSecurityMiddleware:
                for v in headers.values()):
             await self._reject(send, 431, "header_value_too_long")
             return
+        # Teto de corpo por rota: upload de planilha aceita 30 MB;
+        # qualquer outra rota segue no teto geral.
+        is_upload = (
+            scope.get("method") == "POST"
+            and scope.get("path") == "/api/v1/app/datasets")
+        body_cap = (config.max_upload_body_bytes if is_upload
+                    else config.max_body_bytes)
         declared = headers.get("content-length")
         if declared is not None:
             try:
@@ -73,7 +80,7 @@ class InputSecurityMiddleware:
             if declared_len < 0:
                 await self._reject(send, 400, "invalid_content_length")
                 return
-            if declared_len > config.max_body_bytes:
+            if declared_len > body_cap:
                 await self._reject(send, 413, "payload_too_large")
                 return
         # Buffer the body with a hard cap (chunked bodies included).
@@ -83,7 +90,7 @@ class InputSecurityMiddleware:
             if message["type"] == "http.disconnect":
                 return
             body += message.get("body", b"")
-            if len(body) > config.max_body_bytes:
+            if len(body) > body_cap:
                 await self._reject(send, 413, "payload_too_large")
                 return
             if not message.get("more_body"):

@@ -27,6 +27,10 @@ def _int_env(name: str, default: int) -> int:
 @dataclass(frozen=True)
 class InputSecurityConfig:
     max_body_bytes: int = 10 * 1024 * 1024
+    # Upload do app (demonstracao/planos): 30 MB por arquivo no PC e
+    # no celular, decisao do dono em 2026-12-21. So a rota de upload
+    # usa este teto; JSON e demais rotas seguem nos limites acima.
+    max_upload_body_bytes: int = 30 * 1024 * 1024
     max_json_bytes: int = 1024 * 1024
     max_query_params: int = 50
     max_query_value_length: int = 2048
@@ -43,6 +47,9 @@ class InputSecurityConfig:
         return cls(
             max_body_bytes=_int_env(
                 "LLM_INPUT_SECURITY_MAX_BODY_BYTES", cls.max_body_bytes),
+            max_upload_body_bytes=_int_env(
+                "LLM_INPUT_SECURITY_MAX_UPLOAD_BODY_BYTES",
+                cls.max_upload_body_bytes),
             max_json_bytes=_int_env(
                 "LLM_INPUT_SECURITY_MAX_JSON_BYTES", cls.max_json_bytes),
             max_query_params=_int_env(

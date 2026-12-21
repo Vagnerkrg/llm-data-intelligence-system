@@ -50,6 +50,7 @@ from src.api.auth import (
 from src.api.dependencies import get_user_auth_store
 from src.user_auth.store import (
     AuthStoreUnavailable,
+    DemoLimitExceeded,
     DuplicateUser,
     UserAuthStore,
     session_ttl_seconds,
@@ -88,6 +89,13 @@ class RegisterBody(BaseModel):
     account: str
     email: str
     password: str
+    # Cadastro completo (demonstracao): obrigatorio no cadastro
+    # aberto; opcional no provisionamento legado por operador/chave.
+    name: str | None = None
+    company: str | None = None
+    account_type: str | None = None
+    password_confirmation: str | None = None
+    terms_accepted: bool = False
 
 
 class LoginBody(BaseModel):
@@ -129,16 +137,17 @@ def _open_registration() -> bool:
 
 
 def _guard_registration(account: str, presented_key: str | None,
-                        request: Request) -> None:
+                        request: Request) -> bool:
+    """True quando e cadastro aberto (exige cadastro completo)."""
     if _open_registration():
-        return
+        return True
     user = session_user_from_request(request)
     if user is not None and user.get("account") == account:
-        return
+        return False
     if account_api_keys():
         # So a chave da propria conta cadastra usuarios nela.
         require_account_key(account, presented_key)
-        return
+        return False
     # Modo legado: cadastro e operacao do operador (chave execute).
     api_key = verify_api_key(presented_key=presented_key,
                              request=request)
@@ -147,6 +156,7 @@ def _guard_registration(account: str, presented_key: str | None,
             status_code=403,
             detail={"error": "FORBIDDEN",
                     "message": "Registration is not allowed."})
+    return False
 
 
 def _cookie_secure(request: Request) -> bool:
@@ -230,9 +240,26 @@ def _reset_delivery_enabled() -> bool:
 def register(body: RegisterBody, request: Request,
              x_api_key: str | None = Header(default=None),
              store: UserAuthStore = Depends(get_user_auth_store)):
-    _guard_registration(body.account.strip(), x_api_key, request)
+    open_registration = _guard_registration(
+        body.account.strip(), x_api_key, request)
+    profile = None
+    if open_registration or body.name is not None or (
+            body.account_type is not None):
+        profile = {
+            "name": body.name, "company": body.company,
+            "account_type": body.account_type,
+            "password_confirmation": body.password_confirmation,
+            "terms_accepted": body.terms_accepted,
+        }
     try:
-        user = store.register(body.account, body.email, body.password)
+        user = store.register(
+            body.account, body.email, body.password,
+            profile=profile, require_profile=open_registration)
+    except DemoLimitExceeded as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"error": exc.code, "message": exc.message},
+        ) from None
     except DuplicateUser:
         # Generico: nao confirma se o e-mail ja existe.
         raise HTTPException(
@@ -249,7 +276,11 @@ def register(body: RegisterBody, request: Request,
         raise _unavailable() from None
     return {"id": user["id"], "account": user["account"],
             "email": user["email"],
-            "email_verified": user["email_verified"]}
+            "email_verified": user["email_verified"],
+            "name": user.get("name", ""),
+            "company": user.get("company", ""),
+            "account_type": user.get("account_type", ""),
+            "demo": user.get("demo")}
 
 
 @router.post("/api/v1/auth/login")
@@ -272,6 +303,10 @@ def login(body: LoginBody, request: Request,
         "account": result["account"],
         "email": result["email"],
         "email_verified": result["email_verified"],
+        "name": result.get("name", ""),
+        "company": result.get("company", ""),
+        "account_type": result.get("account_type", ""),
+        "demo": result.get("demo"),
         "expires_at": result["expires_at"],
     })
     response.set_cookie(
@@ -312,7 +347,28 @@ def me(request: Request):
     return {"id": user["id"], "account": user["account"],
             "email": user["email"],
             "email_verified": bool(user.get("email_verified")),
+            "name": user.get("name", ""),
+            "company": user.get("company", ""),
+            "account_type": user.get("account_type", ""),
+            "demo": user.get("demo"),
             "expires_at": user["expires_at"]}
+
+
+@router.get("/api/v1/auth/demo")
+def demo_status(request: Request,
+                store: UserAuthStore = Depends(get_user_auth_store)):
+    """Uso restante da demonstracao da propria conta (sessao)."""
+    user = session_user_from_request(request)
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail={"error": "AUTHENTICATION_REQUIRED",
+                    "message": "A valid session is required."})
+    try:
+        status = store.demo_status(user["account"])
+    except AuthStoreUnavailable:
+        raise _unavailable() from None
+    return {"demo": status}
 
 
 @router.post("/api/v1/auth/password-reset/request", status_code=202)

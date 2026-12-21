@@ -42,6 +42,18 @@ DEFAULT_SESSION_TTL_SECONDS = 12 * 60 * 60
 DEFAULT_PASSWORD_RESET_TTL_SECONDS = 60 * 60
 DEFAULT_EMAIL_VERIFICATION_TTL_SECONDS = 24 * 60 * 60
 
+# Demonstracao aprovada pelo dono em 2026-12-21: 15 dias, 3 uploads,
+# 30 perguntas, 30 MB por arquivo, 1 acesso e 1 celular pareado.
+DEMO_DAYS = 15
+DEMO_UPLOAD_LIMIT = 3
+DEMO_QUESTION_LIMIT = 30
+DEMO_MAX_FILE_BYTES = 30 * 1024 * 1024
+DEMO_ACCESS_LIMIT = 1
+DEMO_DEVICE_LIMIT = 1
+TERMS_VERSION = "2026-12-21"
+ACCOUNT_TYPES = {"personal": "personal", "pessoal": "personal",
+                 "company": "company", "empresa": "company"}
+
 
 class AuthStoreUnavailable(Exception):
     """Armazenamento/configuracao indisponivel: falhar fechado."""
@@ -49,6 +61,46 @@ class AuthStoreUnavailable(Exception):
 
 class DuplicateUser(Exception):
     """Cadastro duplicado (mensagem generica na API)."""
+
+
+class DemoLimitExceeded(Exception):
+    """Limite/expiracao da demonstracao (mensagem clara na API)."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def _clean_text(value, field: str, minimum: int, maximum: int) -> str:
+    text = " ".join(str(value or "").split())
+    if any(ord(c) < 32 for c in text) or not (
+            minimum <= len(text) <= maximum):
+        raise ValueError(f"{field} invalido")
+    return text
+
+
+def validate_profile(profile: dict | None) -> dict:
+    """Valida o cadastro completo; nunca devolve senha nem segredo."""
+    if not isinstance(profile, dict):
+        raise ValueError("cadastro completo obrigatorio")
+    account_type = ACCOUNT_TYPES.get(
+        str(profile.get("account_type") or "").strip().casefold())
+    if account_type is None:
+        raise ValueError("tipo de conta invalido: pessoal ou empresa")
+    name = _clean_text(profile.get("name"), "nome", 2, 120)
+    company_raw = str(profile.get("company") or "").strip()
+    if account_type == "company":
+        company = _clean_text(company_raw, "empresa", 2, 160)
+    elif company_raw:
+        company = _clean_text(company_raw, "empresa", 2, 160)
+    else:
+        company = ""
+    if profile.get("terms_accepted") is not True:
+        raise ValueError(
+            "aceite dos termos e da privacidade obrigatorio")
+    return {"name": name, "company": company,
+            "account_type": account_type}
 
 
 def _iterations() -> int:
@@ -150,7 +202,7 @@ class UserAuthStore:
     def _load(self) -> dict:
         if not self._path.exists():
             return {"users": [], "sessions": [], "password_resets": [],
-                    "email_verifications": []}
+                    "email_verifications": [], "demos": {}}
         try:
             data = json.loads(self._path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -158,6 +210,12 @@ class UserAuthStore:
         if not isinstance(data, dict) or not isinstance(
                 data.get("users"), list) or not isinstance(
                 data.get("sessions"), list):
+            raise AuthStoreUnavailable("armazenamento malformado")
+        # Compatibilidade: contas anteriores a demonstracao nao tem
+        # a chave e seguem grandfathered (sem contadores novos).
+        demos = data.setdefault("demos", {})
+        if not isinstance(demos, dict) or any(
+                not isinstance(v, dict) for v in demos.values()):
             raise AuthStoreUnavailable("armazenamento malformado")
         # Compatibilidade com arquivos do PR #370 (sem a chave).
         resets = data.setdefault("password_resets", [])
@@ -189,7 +247,20 @@ class UserAuthStore:
             raise AuthStoreUnavailable("armazenamento indisponivel") from exc
 
     # -- cadastro ---------------------------------------------------
-    def register(self, account: str, email: str, password: str) -> dict:
+    def register(self, account: str, email: str, password: str,
+                 profile: dict | None = None,
+                 require_profile: bool = False,
+                 now: float | None = None) -> dict:
+        """Cadastra usuario; com perfil completo inicia a demonstracao.
+
+        Compatibilidade honesta: payload legado (operador/chave da
+        conta, sem perfil) continua aceito e a conta fica
+        grandfathered, sem contadores de demonstracao. Cadastro
+        aberto (require_profile=True) exige nome, tipo, empresa
+        quando empresa, aceite de termos/privacidade e confirmacao
+        de senha, e cria a demonstracao de 15 dias da conta. Conta
+        em demonstracao tem 1 acesso: novo usuario nela e recusado.
+        """
         account = (account or "").strip()
         email = (email or "").strip().lower()
         if not ACCOUNT_RE.match(account):
@@ -201,6 +272,13 @@ class UserAuthStore:
             raise ValueError(
                 f"senha deve ter entre {MIN_PASSWORD_LEN} e "
                 f"{MAX_PASSWORD_LEN} caracteres")
+        clean = None
+        if profile is not None or require_profile:
+            clean = validate_profile(profile)
+            confirmation = (profile or {}).get("password_confirmation")
+            if confirmation != password:
+                raise ValueError("confirmacao de senha nao confere")
+        created = int(now if now is not None else time.time())
         iterations = _iterations()
         salt = secrets.token_bytes(16)
         user = {
@@ -210,18 +288,157 @@ class UserAuthStore:
             "salt": salt.hex(),
             "password_hash": _hash_password(password, salt, iterations),
             "iterations": iterations,
-            "created_at": int(time.time()),
+            "created_at": created,
             "email_verified": False,
             "email_verified_at": None,
         }
+        if clean is not None:
+            user.update(clean)
+            user["terms_accepted_at"] = created
+            user["terms_version"] = TERMS_VERSION
         with _lock:
             data = self._load()
             if any(u.get("email") == email for u in data["users"]):
                 raise DuplicateUser(email)
+            demo = data["demos"].get(account)
+            account_users = [u for u in data["users"]
+                             if u.get("account") == account]
+            if demo is not None and account_users:
+                raise DemoLimitExceeded(
+                    "DEMO_ACCESS_LIMIT",
+                    "A demonstracao permite 1 acesso por conta.")
+            if require_profile and account_users:
+                # Cadastro aberto nunca reivindica conta existente.
+                raise DuplicateUser(account)
             data["users"].append(user)
+            if clean is not None and demo is None and not account_users:
+                data["demos"][account] = {
+                    "plan": "demo",
+                    "started_at": created,
+                    "expires_at": created + DEMO_DAYS * 24 * 60 * 60,
+                    "uploads_used": 0,
+                    "questions_used": 0,
+                }
             self._save(data)
+            status = self._demo_status(data, account, created)
         return {"id": user["id"], "account": account, "email": email,
-                "email_verified": False}
+                "email_verified": False,
+                "name": user.get("name", ""),
+                "company": user.get("company", ""),
+                "account_type": user.get("account_type", ""),
+                "demo": status}
+
+    # -- demonstracao -----------------------------------------------
+    @staticmethod
+    def _demo_status(data: dict, account: str, now: int) -> dict | None:
+        demo = data.get("demos", {}).get(account)
+        if demo is None:
+            return None
+        try:
+            started = int(demo["started_at"])
+            expires = int(demo["expires_at"])
+            uploads = int(demo["uploads_used"])
+            questions = int(demo["questions_used"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise AuthStoreUnavailable(
+                "registro de demonstracao malformado") from exc
+        if uploads < 0 or questions < 0 or expires <= started:
+            raise AuthStoreUnavailable(
+                "registro de demonstracao malformado")
+        return {
+            "plan": "demo",
+            "active": now < expires,
+            "started_at": started,
+            "expires_at": expires,
+            "days": DEMO_DAYS,
+            "uploads_used": uploads,
+            "uploads_limit": DEMO_UPLOAD_LIMIT,
+            "uploads_remaining": max(0, DEMO_UPLOAD_LIMIT - uploads),
+            "questions_used": questions,
+            "questions_limit": DEMO_QUESTION_LIMIT,
+            "questions_remaining": max(
+                0, DEMO_QUESTION_LIMIT - questions),
+            "max_file_bytes": DEMO_MAX_FILE_BYTES,
+            "access_limit": DEMO_ACCESS_LIMIT,
+            "device_limit": DEMO_DEVICE_LIMIT,
+        }
+
+    def demo_status(self, account: str,
+                    now: float | None = None) -> dict | None:
+        """Uso restante da demonstracao; None = conta grandfathered."""
+        current = int(now if now is not None else time.time())
+        with _lock:
+            return self._demo_status(self._load(), account, current)
+
+    def _check_demo_locked(self, data, account, now, kind):
+        status = self._demo_status(data, account, now)
+        if status is None:
+            return None
+        if not status["active"]:
+            raise DemoLimitExceeded(
+                "DEMO_EXPIRED",
+                "Sua demonstracao de 15 dias terminou. "
+                "Assine um plano para continuar.")
+        if kind == "upload" and status["uploads_remaining"] <= 0:
+            raise DemoLimitExceeded(
+                "DEMO_UPLOAD_LIMIT",
+                "Limite da demonstracao atingido: 3 uploads. "
+                "Excluir planilha nao devolve credito.")
+        if kind == "question" and status["questions_remaining"] <= 0:
+            raise DemoLimitExceeded(
+                "DEMO_QUESTION_LIMIT",
+                "Limite da demonstracao atingido: 30 perguntas.")
+        return status
+
+    def check_demo(self, account: str, kind: str,
+                   now: float | None = None) -> dict | None:
+        current = int(now if now is not None else time.time())
+        with _lock:
+            return self._check_demo_locked(
+                self._load(), account, current, kind)
+
+    def reserve_upload(self, account: str,
+                       now: float | None = None) -> dict | None:
+        """Reserva atomica de 1 upload (so apos validar o arquivo)."""
+        current = int(now if now is not None else time.time())
+        with _lock:
+            data = self._load()
+            status = self._check_demo_locked(
+                data, account, current, "upload")
+            if status is None:
+                return None
+            data["demos"][account]["uploads_used"] += 1
+            self._save(data)
+            return self._demo_status(data, account, current)
+
+    def release_upload(self, account: str,
+                       now: float | None = None) -> None:
+        """Devolve a reserva se a gravacao falhar apos reservar."""
+        current = int(now if now is not None else time.time())
+        with _lock:
+            data = self._load()
+            demo = data.get("demos", {}).get(account)
+            if demo is not None and int(demo.get("uploads_used", 0)) > 0:
+                demo["uploads_used"] = int(demo["uploads_used"]) - 1
+                self._save(data)
+
+    def consume_question(self, account: str,
+                         now: float | None = None) -> dict | None:
+        """Conta 1 pergunta respondida, atomicamente.
+
+        Pergunta recusada (sem base, limite, expiracao) nao chama
+        este metodo e portanto nao consome credito.
+        """
+        current = int(now if now is not None else time.time())
+        with _lock:
+            data = self._load()
+            status = self._check_demo_locked(
+                data, account, current, "question")
+            if status is None:
+                return None
+            data["demos"][account]["questions_used"] += 1
+            self._save(data)
+            return self._demo_status(data, account, current)
 
     # -- login / sessao ---------------------------------------------
     def authenticate(self, email: str, password: str,
@@ -276,6 +493,11 @@ class UserAuthStore:
                 "account": user["account"],
                 "email": user["email"],
                 "email_verified": bool(user.get("email_verified")),
+                "name": user.get("name", ""),
+                "company": user.get("company", ""),
+                "account_type": user.get("account_type", ""),
+                "demo": self._demo_status(
+                    data, user["account"], created),
                 "token": token,
                 "expires_at": session["expires_at"],
             }
@@ -306,6 +528,12 @@ class UserAuthStore:
                         "account": session.get("account"),
                         "email": session.get("email"),
                         "email_verified": verified,
+                        "name": (user or {}).get("name", ""),
+                        "company": (user or {}).get("company", ""),
+                        "account_type": (user or {}).get(
+                            "account_type", ""),
+                        "demo": self._demo_status(
+                            data, session.get("account"), current),
                         "expires_at": session.get("expires_at"),
                     }
         return None

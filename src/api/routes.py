@@ -11,6 +11,7 @@ from fastapi import (
 
 from src.api.auth import (
     require_account_key_or_session,
+    session_user_from_request,
     require_execute_scope,
     require_execute_scope_or_session,
     verify_api_key,
@@ -27,6 +28,7 @@ from src.api.dependencies import (
     get_intelligence_system,
     get_learning_evolution_service,
     get_memory_knowledge_service,
+    get_user_auth_store,
 )
 from src.api.schemas import (
     APIErrorResponse,
@@ -147,6 +149,9 @@ def execute(
     learning_store=Depends(
         get_client_learning_store,
     ),
+    auth_store=Depends(
+        get_user_auth_store,
+    ),
     x_account_id: str | None = Header(default=None),
     x_client_context: str | None = Header(default=None),
     x_api_key: str | None = Header(default=None),
@@ -161,6 +166,50 @@ def execute(
     outro, ou contexto invalido, falha fechado (422) em vez de
     adivinhar a base de alguem.
     """
+    # Demonstracao: pergunta com sessao da propria conta conta no
+    # limite de 30; chave de API/legado nao e afetado.
+    from src.user_auth.store import (
+        AuthStoreUnavailable,
+        DemoLimitExceeded,
+    )
+
+    session_user = session_user_from_request(http_request)
+    demo_account = None
+    if session_user is not None and (
+            not x_account_id
+            or x_account_id == session_user.get("account")):
+        demo_account = session_user.get("account")
+        try:
+            auth_store.check_demo(demo_account, "question")
+        except DemoLimitExceeded as exc:
+            raise HTTPException(
+                status_code=403,
+                detail={"error": exc.code,
+                        "message": exc.message}) from None
+        except AuthStoreUnavailable:
+            raise HTTPException(
+                status_code=503,
+                detail={"error": "SERVICE_UNAVAILABLE",
+                        "message": "Service unavailable."}) from None
+
+    def _consume_demo(response):
+        if demo_account:
+            try:
+                status_demo = auth_store.consume_question(demo_account)
+            except DemoLimitExceeded as exc:
+                raise HTTPException(
+                    status_code=403,
+                    detail={"error": exc.code,
+                            "message": exc.message}) from None
+            except AuthStoreUnavailable:
+                raise HTTPException(
+                    status_code=503,
+                    detail={"error": "SERVICE_UNAVAILABLE",
+                            "message": "Service unavailable."}) from None
+            if status_demo is not None:
+                response.metadata.values["demo"] = status_demo
+        return response
+
     if bool(x_account_id) != bool(x_client_context):
         raise HTTPException(
             status_code=422,
@@ -173,7 +222,7 @@ def execute(
             },
         )
     if not x_account_id:
-        return service.execute(request)
+        return _consume_demo(service.execute(request))
     # Gaps #346: conta declarada exige a chave da propria conta
     # (quando chaves por conta estao configuradas).
     require_account_key_or_session(x_account_id, x_api_key,
@@ -191,6 +240,7 @@ def execute(
         ) from exc
     response = service.execute(
         request.model_copy(update={"query": enriched["question"]}))
+    _consume_demo(response)
     response.metadata.values["client_learning"] = {
         "context": x_client_context,
         "consent": enriched["consent"],
