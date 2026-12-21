@@ -1,0 +1,27 @@
+﻿name: vitrine
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  vitrine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirmar vitrine sem nucleo
+        run: |
+          test -f README.md
+          test -f LICENSE
+          test -f NOTICE
+          test -f CHANGELOG.md
+          test -f docs/guia-do-usuario.md
+          test -f examples/vendas-exemplo.csv
+          test ! -e src
+          test ! -e frontend
+          test ! -e tests
+          test ! -e packaging
