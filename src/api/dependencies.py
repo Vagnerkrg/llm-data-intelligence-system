@@ -853,3 +853,14 @@ def get_app_dataset_store() -> "AppDatasetStore":
     from src.app_datasets.store import AppDatasetStore
 
     return AppDatasetStore()
+
+
+def get_companion_store() -> "CompanionStore":
+    """Pareamento QR do app companheiro (gaps #346).
+
+    JSON atomico 0600 sob LLM_COMPANION_DIR (padrao data/companion),
+    somente hashes; instancia unica por enquanto.
+    """
+    from src.companion.store import CompanionStore
+
+    return CompanionStore()

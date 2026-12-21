@@ -22,7 +22,7 @@ _MANIFEST = _json.loads(open(
     encoding="utf-8").read())
 _datas = []
 for _entry in _MANIFEST["artes"]:
-    if _entry["grupo"] != "exe":
+    if _entry["grupo"] not in ("exe", "app"):
         continue
     _raw = _base64.b64decode(open(
         _os.path.join(_REPO, _entry["codificado"]), encoding="ascii").read())
@@ -31,15 +31,34 @@ for _entry in _MANIFEST["artes"]:
     _os.makedirs(_BUILD_ASSETS, exist_ok=True)
     with open(_target, "wb") as _fh:
         _fh.write(_raw)
-    _datas.append((_target, "assets/branding/exe"))
+    _datas.append((_target, "assets/branding/" + _entry["grupo"]))
 _ICON = _os.path.join(_BUILD_ASSETS, "pergunta-ai.ico")
+# Telas reais do produto e manifesto de artes: sem frontend/ o .exe
+# abriria sem a tela pergunta.html; sem o manifesto/.b64 as artes
+# oficiais nao decodificam. Somente arquivos publicos da interface.
+for _root, _dirs, _files in _os.walk(_os.path.join(_REPO, "frontend")):
+    if "preview" in _dirs:
+        _dirs.remove("preview")
+    for _name in _files:
+        _full = _os.path.join(_root, _name)
+        _rel = _os.path.relpath(_root, _REPO)
+        _datas.append((_full, _rel))
+_datas.append((_os.path.join(_REPO, "assets", "branding",
+                              "manifesto-aplicado.json"),
+               "assets/branding"))
+for _grupo in ("app", "exe"):
+    _grupo_dir = _os.path.join(_REPO, "assets", "branding", _grupo)
+    for _name in sorted(_os.listdir(_grupo_dir)):
+        if _name.endswith(".b64"):
+            _datas.append((_os.path.join(_grupo_dir, _name),
+                           "assets/branding/" + _grupo))
 
 a = Analysis(
     ["../../src/desktop/launcher.py"],
     pathex=["../.."],
     binaries=[],
     datas=_datas,
-    hiddenimports=["src.api.app", "uvicorn"],
+    hiddenimports=["src.api.app", "src.api.routes_companion", "uvicorn"],
     hookspath=[],
     runtime_hooks=[],
     excludes=[],

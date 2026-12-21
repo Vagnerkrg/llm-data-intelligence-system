@@ -59,12 +59,15 @@ async function atualizarSessao() {
     $("#sair").hidden = false;
     $("#area-auth").hidden = true;
     $("#area-dados").hidden = false;
+    $("#area-celular").hidden = false;
     await listarDatasets();
+    await atualizarCelular();
   } catch (_) {
     $("#sessao-info").textContent = "";
     $("#sair").hidden = true;
     $("#area-auth").hidden = false;
     $("#area-dados").hidden = true;
+    $("#area-celular").hidden = true;
   }
 }
 async function listarDatasets() {
@@ -217,3 +220,73 @@ $("#form-pergunta").addEventListener("submit", async (ev) => {
 });
 
 atualizarSessao();
+
+// --- Conectar celular (pareamento QR, gaps #346) ---
+async function atualizarCelular() {
+  try {
+    const pend = await chamar("/api/v1/companion/pending");
+    const lista = $("#lista-pendentes");
+    lista.replaceChildren();
+    pend.pending.forEach((item) => {
+      const li = document.createElement("li");
+      li.textContent = item.device + " · " + item.context + " ";
+      const aprovar = document.createElement("button");
+      aprovar.type = "button"; aprovar.textContent = "Aprovar";
+      aprovar.addEventListener("click", async () => {
+        await chamar("/api/v1/companion/invites/" + item.pairing_id +
+          "/approve", { method: "POST", body: "{}" });
+        aviso("Aparelho aprovado."); await atualizarCelular();
+      });
+      const recusar = document.createElement("button");
+      recusar.type = "button"; recusar.textContent = "Recusar";
+      recusar.addEventListener("click", async () => {
+        await chamar("/api/v1/companion/invites/" + item.pairing_id +
+          "/reject", { method: "POST", body: "{}" });
+        aviso("Aparelho recusado."); await atualizarCelular();
+      });
+      li.append(aprovar, recusar);
+      lista.append(li);
+    });
+    const devs = await chamar("/api/v1/companion/devices");
+    const aparelhos = $("#lista-aparelhos");
+    aparelhos.replaceChildren();
+    devs.devices.forEach((d) => {
+      const li = document.createElement("li");
+      li.textContent = d.name + " · " + d.context +
+        (d.revoked ? " · revogado" : " · ativo") + " ";
+      if (!d.revoked) {
+        const revogar = document.createElement("button");
+        revogar.type = "button"; revogar.textContent = "Revogar";
+        revogar.addEventListener("click", async () => {
+          await chamar("/api/v1/companion/devices/" + d.device_id,
+            { method: "DELETE" });
+          aviso("Aparelho revogado."); await atualizarCelular();
+        });
+        li.append(revogar);
+      }
+      aparelhos.append(li);
+    });
+  } catch (_) { /* area complementar */ }
+}
+$("#gerar-convite").addEventListener("click", async () => {
+  erro("");
+  try {
+    const convite = await chamar("/api/v1/companion/invites", {
+      method: "POST",
+      body: JSON.stringify({ context: contextoAtual }) });
+    $("#convite-payload").value = convite.qr_payload;
+    $("#convite-id").textContent = convite.pairing_id;
+    $("#convite-manual").textContent = convite.manual_code;
+    $("#convite-expira").textContent = "Expira em " +
+      new Date(convite.expires_at * 1000).toLocaleTimeString("pt-BR") +
+      ". Uso único; confirme o aparelho aqui após parear.";
+    $("#convite").hidden = false;
+    aviso("Convite gerado. Use no celular e confirme o aparelho aqui.");
+  } catch (e) {
+    erro(mensagemErro(e, "Não foi possível gerar o convite."));
+  }
+});
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/app/service-worker.js").catch(() => {});
+}

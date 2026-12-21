@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Pergunta aí — inteligência dos seus dados nas suas mãos.">
   <meta name="theme-color" content="#0b1f3a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Pergunta aí">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/branding/app/favicon-32.png">
   <link rel="apple-touch-icon" href="/assets/branding/app/apple-touch-180.png">
   <title>Pergunta aí — entrar e perguntar</title>
@@ -96,6 +100,26 @@
         <h4>Fontes</h4>
         <ul id="resposta-fontes"></ul>
       </article>
+    </section>
+
+    <section id="area-celular" aria-labelledby="titulo-celular" hidden>
+      <h2 id="titulo-celular">Conectar celular</h2>
+      <p>Gere um convite e abra a tela do acompanhante no celular
+        (<a href="companion.html">companion.html</a>). O convite
+        expira em poucos minutos, só pode ser usado uma vez e a
+        conexão só ativa após a sua confirmação aqui.</p>
+      <button id="gerar-convite" type="button">Conectar celular</button>
+      <div id="convite" hidden>
+        <label>Conteúdo do convite (QR)
+          <textarea id="convite-payload" rows="3" readonly></textarea></label>
+        <p>Código do pareamento: <strong id="convite-id"></strong></p>
+        <p>Código manual: <strong id="convite-manual"></strong></p>
+        <p id="convite-expira" role="status"></p>
+      </div>
+      <h3>Aguardando confirmação</h3>
+      <ul id="lista-pendentes"></ul>
+      <h3>Aparelhos pareados</h3>
+      <ul id="lista-aparelhos"></ul>
     </section>
   </main>
   <script src="pergunta.js" defer></script>

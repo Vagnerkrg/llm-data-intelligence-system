@@ -17,9 +17,13 @@ extensão QR (#260) é outra coisa.
   arquivo nem gerencia usuários) e validação de upload por formato e
   por limites configuráveis.
 - `src/desktop/launcher.py` — sobe a API existente (`src.api.app:app`)
-  só na máquina local (porta efêmera) e abre a **janela própria**
-  (pywebview). Sem pywebview, falha com mensagem clara — nunca cai
-  para o navegador. Ao fechar, apaga só o cache de sessão.
+  só em loopback (porta efêmera), espera a API aceitar conexão e abre
+  a **janela própria** (pywebview) já na tela real
+  `/app/pergunta.html`. Bases locais (usuários, planilhas,
+  aprendizado, pareamento) ficam na pasta de dados do cliente e são
+  preservadas entre aberturas. Sem pywebview, falha com mensagem
+  clara — nunca cai para o navegador. Ao fechar, apaga só o cache
+  de sessão.
 - `packaging/windows/pergunta-ai.spec` + `requirements-desktop.txt` —
   receita de empacotamento PyInstaller (sem console).
 
@@ -56,4 +60,4 @@ build provado.
 
 ## Artes aplicadas (2026-12-16)
 
-A receita `pergunta-ai.spec` materializa `pergunta-ai.ico`, splash e imagens do instalador de `assets/branding/exe/` (hash conferido) e usa o ícone oficial no executável. Build Windows real segue pendente (#249). Detalhe em `docs/artes-aplicadas.md`.
+A receita `pergunta-ai.spec` materializa `pergunta-ai.ico`, splash e imagens do instalador de `assets/branding/exe/` (hash conferido), usa o ícone oficial e o nome Pergunta aí no executável e inclui nos dados do pacote o `frontend/` completo (telas reais, manifest e service worker) e as artes oficiais `app`+`exe` com manifesto. Build Windows real segue pendente (#249): gerar no PC do Vagner, instalar/abrir, parear o iPhone e medir. Detalhe em `docs/artes-aplicadas.md`.

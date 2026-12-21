@@ -29,3 +29,29 @@ ainda nao entram; a pergunta do app e deterministica sobre o arquivo
 enviado (o `/api/v1/ask` com RAG segue para a base de conhecimento);
 provedor de e-mail real para recuperacao/verificacao segue gap com
 aprovacao do dono. Nada aqui expoe dado de cliente na internet.
+
+## Conectar celular e PWA instalavel (gaps #346 / #260)
+
+- `GET /app/companion.html`: tela movel do acompanhante (parear e
+  perguntar com fontes). A sessao do aparelho e gerada no proprio
+  celular, fica somente na memoria da pagina e viaja no header
+  `X-Companion-Token`; nada em armazenamento do navegador.
+- `frontend/manifest.webmanifest` + `frontend/service-worker.js`:
+  PWA instalavel (icones oficiais 192/512/maskable). O service
+  worker cacheia somente a casca publica; `/api/` vai direto para
+  a rede e resposta autenticada/dado de cliente nunca entra no cache.
+- Rotas de pareamento (conta sempre da sessao; isolamento total):
+  `POST /api/v1/companion/invites` gera convite de uso unico com
+  expiracao curta (QR contem so token temporario + id opaco; nunca
+  senha/chave/IP/porta/caminho), `POST /api/v1/companion/claim`
+  registra o aparelho pendente enviando so o hash da sessao dele,
+  `GET /pending`, `POST /invites/{id}/approve|reject`,
+  `GET /devices`, `DELETE /devices/{id}` (revogacao) e
+  `GET /status` + `POST /ask` do acompanhante com fontes.
+  Claim invalido/expirado/usado: mesmo erro generico. Persistencia
+  JSON atomico 0600 sob `LLM_COMPANION_DIR`, somente hashes.
+- Limite honesto: a tela mostra o conteudo do convite e o codigo
+  manual para colar/digitar no celular; a renderizacao da imagem
+  do QR e a leitura por camera entram na prova com o iPhone do
+  dono. Transporte fora da rede local (relay/TLS) segue etapa
+  posterior aprovada; nada aqui expoe o PC na internet.

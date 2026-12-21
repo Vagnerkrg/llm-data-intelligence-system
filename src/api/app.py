@@ -124,6 +124,7 @@ from src.api.routes_ui_release import router as ui_release_router
 from src.api.routes_app_datasets import (
     router as app_datasets_router,
 )
+from src.api.routes_companion import router as companion_router
 from src.api.routes_client_learning import (
     router as client_learning_router,
 )
@@ -608,6 +609,12 @@ app.include_router(
 # somente por sessao valida da propria conta.
 app.include_router(
     app_datasets_router,
+)
+
+# Gaps #346 / #260: pareamento QR do app companheiro, isolado por
+# conta, token somente como hash, pergunta com fontes.
+app.include_router(
+    companion_router,
 )
 
 # Gaps #346 / #257: telas reais servidas em /app e artes oficiais
