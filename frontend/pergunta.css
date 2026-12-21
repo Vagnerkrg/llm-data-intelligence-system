@@ -26,26 +26,3 @@ border:1px solid var(--borda)}
 @media (max-width:560px){.marca{font-size:1.45rem}button{width:100%}
 .abas button{width:auto;flex:1}}
 
-/* Tema comemorativo sazonal discreto: faixa decorativa no topo,
-   sem cobrir campos/botoes, sem animacao e sem recurso externo. */
-#tema-comemorativo{height:10px;border-radius:6px;margin:.4rem 0;
-pointer-events:none;background-repeat:repeat-x;background-size:36px 10px}
-body[data-tema="natal"] #tema-comemorativo{background-image:
-radial-gradient(circle at 6px 5px,#f87171 3px,transparent 4px),
-radial-gradient(circle at 18px 5px,#4ade80 3px,transparent 4px),
-radial-gradient(circle at 30px 5px,#facc15 3px,transparent 4px)}
-body[data-tema="carnaval"] #tema-comemorativo{background-image:
-linear-gradient(45deg,#f472b6 25%,transparent 25%),
-linear-gradient(-45deg,#22d3ee 25%,transparent 25%),
-linear-gradient(45deg,transparent 75%,#facc15 75%)}
-body[data-tema="halloween"] #tema-comemorativo{background-image:
-radial-gradient(circle at 8px 5px,#fb923c 3px,transparent 4px),
-radial-gradient(circle at 26px 5px,#a78bfa 3px,transparent 4px)}
-body[data-tema="junina"] #tema-comemorativo{background-image:
-linear-gradient(135deg,#f87171 25%,transparent 25%),
-linear-gradient(-135deg,#4ade80 25%,transparent 25%)}
-body[data-tema="ano-novo"] #tema-comemorativo{background-image:
-radial-gradient(circle at 8px 5px,#facc15 3px,transparent 4px),
-radial-gradient(circle at 24px 5px,#e2e8f0 2px,transparent 3px)}
-@media (prefers-reduced-motion: reduce){
-#tema-comemorativo{animation:none;transition:none}}

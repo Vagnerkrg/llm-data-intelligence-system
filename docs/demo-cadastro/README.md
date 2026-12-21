@@ -133,12 +133,17 @@ desta fase de teste é o servidor próprio (Moto G7), sem exposição
 pública insegura, sem promessa de nuvem comercial, com dados
 isolados, backup e limites do aparelho declarados.
 
-## Tema comemorativo sazonal
 
-Tema discreto por data na tela de login/inicial (PC, celular e
-PWA): Natal a partir de meados de novembro, Ano Novo, Carnaval,
-Festa Junina e Halloween, apenas faixa decorativa própria em CSS,
-sem imagem/script externo, sem rastreamento e sem cobrir
-campos/botões. Botão claro retira/ativa o efeito; preferência fica
-somente no aparelho, em cookie sem dado sensível.
-`prefers-reduced-motion` é respeitado (sem animação).
+## Ordem confirmada e próximos gaps
+
+Ordem do dono em 2026-12-21: (1) finalizar/testar o `.exe` como
+cliente normal na demonstração; (2) depois, tela de administração
+do produto (clientes, planos/valores, limites, promoções
+temporárias como liberar 200 MB ou mais uploads, melhorias e
+liberação de atualizações, com auditoria e segurança) — a base
+segura de dono/lista desta etapa não é o painel completo, que fica
+como próximo gap imediato após o `.exe` testado; (3) efeitos
+decorativos sazonais somente depois do produto testado/funcionando
+e início das vendas, futuramente em seção/pasta própria de efeitos
+decorativos no repositório para testar. Tema sazonal **não** entra
+nesta etapa.

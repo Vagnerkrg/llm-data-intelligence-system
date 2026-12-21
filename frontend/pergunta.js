@@ -393,50 +393,6 @@ $("#gerar-convite").addEventListener("click", async () => {
   }
 });
 
-// Tema comemorativo sazonal discreto (login e tela inicial, PC e
-// celular/PWA). Preferencia somente neste aparelho, em cookie sem
-// dado sensivel; cliente pode retirar o efeito a qualquer momento.
-function temaDaData(agora) {
-  const mes = agora.getMonth() + 1, dia = agora.getDate();
-  if ((mes === 11 && dia >= 15) || (mes === 12 && dia <= 26)) {
-    return "natal";
-  }
-  if ((mes === 12 && dia >= 27) || (mes === 1 && dia <= 2)) {
-    return "ano-novo";
-  }
-  if (mes === 2 || (mes === 3 && dia <= 5)) return "carnaval";
-  if (mes === 6) return "junina";
-  if (mes === 10 && dia >= 20) return "halloween";
-  return "";
-}
-function aplicarTema() {
-  const tema = temaDaData(new Date());
-  const desligado = document.cookie.split("; ").some(
-    (c) => c === "pa_tema_comemorativo=off");
-  const botao = $("#alternar-tema");
-  const faixa = $("#tema-comemorativo");
-  if (!tema) { botao.hidden = true; faixa.hidden = true; return; }
-  botao.hidden = false;
-  if (desligado) {
-    document.body.removeAttribute("data-tema");
-    faixa.hidden = true;
-    botao.textContent = "Ativar tema comemorativo";
-  } else {
-    document.body.dataset.tema = tema;
-    faixa.hidden = false;
-    botao.textContent = "Retirar tema comemorativo";
-  }
-}
-$("#alternar-tema").addEventListener("click", () => {
-  const desligado = document.cookie.split("; ").some(
-    (c) => c === "pa_tema_comemorativo=off");
-  document.cookie = "pa_tema_comemorativo=" +
-    (desligado ? "on" : "off") +
-    "; Max-Age=15552000; Path=/app; SameSite=Lax";
-  aplicarTema();
-});
-aplicarTema();
-
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/app/service-worker.js").catch(() => {});
 }
