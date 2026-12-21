@@ -358,7 +358,7 @@ class TestDemoCadastro(unittest.TestCase):
         page = self.client.get("/app/pergunta.html")
         self.assertEqual(page.status_code, 200)
         for trecho in ("Nome completo", "Tipo de conta",
-                       "Confirmar senha", "termos de uso",
+                       "Confirmar senha", "Termos de Uso",
                        "15 dias", "30 MB", "area-demo", "demo-uso",
                        "nuvem paga"):
             self.assertIn(trecho, page.text)
