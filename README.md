@@ -97,7 +97,7 @@ produto. Fases concluídas na `main`:
 production com gate fail-closed (chaves reais só em secrets, nunca no
 código). Última contagem completa verificada e sincronizada:
 **3.000+ testes automatizados** na main (piso verificado em 2026-12-20:
-3.081 funções de teste + parametrizações, suíte completa verde na CI antes
+3.083 funções de teste + parametrizações, suíte completa verde na CI antes
 de cada merge). A contagem exata coletada fica para a issue #248.
 
 **Servidor beta:** o produto roda em bancada própria (um Moto G7 dedicado

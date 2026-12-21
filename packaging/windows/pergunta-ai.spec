@@ -14,6 +14,7 @@ import base64 as _base64
 import hashlib as _hashlib
 import json as _json
 import os as _os
+from PyInstaller.utils.hooks import collect_submodules as _collect
 
 _REPO = _os.path.abspath(_os.path.join(SPECPATH, "..", ".."))
 _BUILD_ASSETS = _os.path.join(SPECPATH, "build-assets")
@@ -53,12 +54,14 @@ for _grupo in ("app", "exe"):
             _datas.append((_os.path.join(_grupo_dir, _name),
                            "assets/branding/" + _grupo))
 
+assert _os.path.isfile(_os.path.join(_REPO, "frontend", "e2e-flow.css")), "frontend/e2e-flow.css ausente: atualize o clone (git pull)"
+assert _os.path.isfile(_os.path.join(_REPO, "frontend", "pergunta.html"))
 a = Analysis(
     ["../../src/desktop/launcher.py"],
     pathex=["../.."],
     binaries=[],
     datas=_datas,
-    hiddenimports=["src.api.app", "src.api.routes_companion", "uvicorn"],
+    hiddenimports=_collect("src") + _collect("uvicorn") + ["src.api.app"],
     hookspath=[],
     runtime_hooks=[],
     excludes=[],

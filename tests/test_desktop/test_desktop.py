@@ -2,7 +2,8 @@
 import pytest
 
 from src.desktop.config import DesktopConfig, can, default_data_dir
-from src.desktop.launcher import WindowUnavailable, build_plan, launch
+from src.desktop.launcher import (ServerUnavailable, WindowUnavailable,
+                                  build_plan, friendly_error_html, launch)
 
 
 def test_loopback_default_and_ephemeral_port(tmp_path):
@@ -90,3 +91,21 @@ def test_window_unavailable_is_clear_error_not_browser(tmp_path, monkeypatch):
     monkeypatch.setitem(__import__("sys").modules, "webview", None)
     with pytest.raises(WindowUnavailable):
         launcher._default_window("http://127.0.0.1:1")
+
+
+def test_server_failure_is_clear_not_silent_window(tmp_path):
+    cfg = DesktopConfig(data_dir=tmp_path)
+    def boom(plan):
+        raise ImportError("modulo ausente no exe")
+    with pytest.raises(ServerUnavailable):
+        launch(config=cfg, server_runner=boom, window=lambda url: None)
+    assert (tmp_path / "logs" / "pergunta-ai.log").exists()
+
+
+def test_friendly_error_has_actions_no_raw_error(tmp_path, monkeypatch):
+    monkeypatch.delenv("PERGUNTA_AI_TEST_MODE", raising=False)
+    html = friendly_error_html("ERR_CONNECTION_REFUSED traceback secreto")
+    assert "Tentar novamente" in html and "Fechar" in html
+    assert "ERR_CONNECTION_REFUSED" not in html and "secreto" not in html
+    monkeypatch.setenv("PERGUNTA_AI_TEST_MODE", "1")
+    assert "ERR_CONNECTION_REFUSED" in friendly_error_html("ERR_CONNECTION_REFUSED")
